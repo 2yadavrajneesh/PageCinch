@@ -5,22 +5,47 @@ import { useEffect, useRef, useState } from "react";
 import { formatBytes, outputName } from "@/lib/format";
 import type { Settings } from "@/lib/types";
 import { Logo } from "./Logo";
-import { Stage } from "./Stage";
+import { Panel } from "./Panel";
+import { Preview } from "./Preview";
 import { ThemeToggle } from "./ThemeToggle";
 import { useQueue } from "./useQueue";
 
 export function App() {
-  const [settings, setSettings] = useState<Settings>({ level: "balanced", useTarget: false, targetMB: "20", gray: false });
+  const [settings, setSettings] = useState<Settings>({ goal: "percent", percent: 50, targetMB: "20", gray: false });
   const [selected, setSelected] = useState<string | null>(null);
-  const { jobs, running, add, remove, cancel, start, unlock, clear } = useQueue(settings, selected);
-  const [over, setOver] = useState(false);
   const [message, setMessage] = useState("");
+  const { jobs, ready, running, add, remove, start, cancel, clear, unlock, patch } = useQueue(settings, () =>
+    setMessage("Browser storage is full, so this file will not survive a refresh."),
+  );
+  const [over, setOver] = useState(false);
   const [zipping, setZipping] = useState(false);
   const input = useRef<HTMLInputElement>(null);
 
   const current = jobs.find((j) => j.id === selected) ?? jobs[0];
   const done = jobs.filter((j) => j.status === "done" && j.blob);
   const set = (change: Partial<Settings>) => setSettings((s) => ({ ...s, ...change }));
+
+  // Remember the chosen goal across refreshes.
+  const loaded = useRef(false);
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("pagecinch.settings");
+      if (saved) setSettings((s) => ({ ...s, ...JSON.parse(saved) }));
+    } catch {
+      /* storage may be unavailable */
+    }
+  }, []);
+  useEffect(() => {
+    if (!loaded.current) {
+      loaded.current = true;
+      return;
+    }
+    try {
+      localStorage.setItem("pagecinch.settings", JSON.stringify(settings));
+    } catch {
+      /* storage may be unavailable */
+    }
+  }, [settings]);
   const pick = () => input.current?.click();
 
   const take = (files: FileList) => {
@@ -91,11 +116,13 @@ export function App() {
 
       {!current ? (
         <main className="welcome">
-          <button className="drop" onClick={pick}>
-            <Logo size={64} />
-            <strong>Drop PDFs here</strong>
-            <span>or click to choose. 200 MB and larger is fine on a computer with enough memory.</span>
-          </button>
+          {ready && (
+            <button className="drop" onClick={pick}>
+              <Logo size={64} />
+              <strong>Drop PDFs here</strong>
+              <span>or click to choose. 200 MB and larger is fine on a computer with enough memory.</span>
+            </button>
+          )}
           {message && <p className="note bad" role="alert">{message}</p>}
         </main>
       ) : (
@@ -106,7 +133,7 @@ export function App() {
               {jobs.map((j) => (
                 <li key={j.id} className={j.id === current.id ? "on" : ""}>
                   <button className="file" onClick={() => setSelected(j.id)}>
-                    <b>{j.file.name}</b>
+                    <b title={j.file.name}>{j.file.name}</b>
                     <small>
                       {j.status === "done" && j.blob ? `${formatBytes(j.file.size)} → ${formatBytes(j.blob.size)}` : formatBytes(j.file.size)}
                       {j.status === "working" && " · working"}
@@ -118,38 +145,26 @@ export function App() {
                 </li>
               ))}
             </ul>
+            <div className="side">
+              {done.length > 1 && <button className="btn" onClick={downloadZip} disabled={zipping}>{zipping ? "Zipping…" : "Download ZIP"}</button>}
+              <button className="btn" onClick={clear}>Clear all</button>
+              <small>Kept in this browser for 24 hours.</small>
+            </div>
           </aside>
 
           <main>
+            <div className="stage-head">
+              <h1 title={current.file.name}>{current.file.name}</h1>
+              <p>{formatBytes(current.file.size)}</p>
+            </div>
             {message && <p className="note bad" role="alert">{message}</p>}
-            <Stage key={current.id} job={current} settings={settings} running={running}
-              onLevel={(level) => set({ level })} onUnlock={(p) => unlock(current.id, p)} />
+            <Preview key={current.id} job={current} paused={running} onChange={(c) => patch(current.id, c)} />
           </main>
 
-          <footer>
-            <label>
-              <input type="checkbox" checked={settings.useTarget} disabled={running} onChange={(e) => set({ useTarget: e.target.checked })} />
-              Fit under
-            </label>
-            <span>
-              <input type="number" min="0.1" step="any" value={settings.targetMB} disabled={!settings.useTarget || running}
-                onChange={(e) => set({ targetMB: e.target.value })} aria-label="Target size in MB" /> MB
-            </span>
-            <label>
-              <input type="checkbox" checked={settings.gray} disabled={running} onChange={(e) => set({ gray: e.target.checked })} />
-              Black and white
-            </label>
-            <span className="gap" />
-            <button className="btn" onClick={clear}>Clear all</button>
-            {done.length > 1 && <button className="btn" onClick={downloadZip} disabled={zipping}>{zipping ? "Zipping…" : "Download ZIP"}</button>}
-            {running ? (
-              <button className="btn go stop" onClick={cancel}>Cancel</button>
-            ) : (
-              <button className="btn primary go" onClick={start} disabled={!jobs.some((j) => j.status === "waiting" || j.status === "done")}>
-                {jobs.some((j) => j.status === "waiting") ? (jobs.length > 1 ? "Compress all" : "Compress") : "Compress again"}
-              </button>
-            )}
-          </footer>
+          <Panel key={current.id} job={current} settings={settings} onSettings={set} running={running}
+            others={jobs.filter((j) => j.id !== current.id && j.status === "waiting").length}
+            onStart={(all) => start(all ? jobs.filter((j) => j.status === "waiting").map((j) => j.id) : [current.id])}
+            onCancel={cancel} onUnlock={(p) => unlock(current.id, p)} />
         </>
       )}
     </div>

@@ -1,140 +1,123 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Job, Settings } from "@/lib/types";
+import { forget, restore, save } from "@/lib/store";
+import { targetBytes, type Job, type Settings } from "@/lib/types";
 
-type Task = { id: string; mode: "compress" | "estimate"; w: Worker };
-
-/** One engine runs at a time, so large files never compete for memory. Compressing beats estimating. */
-export function useQueue(settings: Settings, selected: string | null) {
+/** Files are compressed one at a time, so large ones never compete for memory. */
+export function useQueue(settings: Settings, onStorageFull: () => void) {
   const [jobs, setJobs] = useState<Job[]>([]);
-  const [running, setRunning] = useState(false);
-  const [tick, setTick] = useState(0); // bumps when the engine becomes free
-  const task = useRef<Task | null>(null);
+  const [running, setRunning] = useState<string[]>([]); // ids still to compress
+  const [ready, setReady] = useState(false);
+  const worker = useRef<{ id: string; w: Worker } | null>(null);
+  const full = useRef(onStorageFull);
+  full.current = onStorageFull;
 
-  const patch = useCallback((id: string, change: Partial<Job> | ((j: Job) => Partial<Job>)) => {
-    setJobs((list) => list.map((j) => (j.id === id ? { ...j, ...(typeof change === "function" ? change(j) : change) } : j)));
-  }, []);
-
-  const stop = useCallback(() => {
-    task.current?.w.terminate();
-    task.current = null;
-    setTick((n) => n + 1);
-  }, []);
-
-  useEffect(() => () => task.current?.w.terminate(), []);
+  const keep = (job: Job) => save(job).catch(() => full.current());
 
   useEffect(() => {
-    if (running && task.current?.mode === "estimate") {
-      task.current.w.terminate();
-      task.current = null;
-    }
-    if (task.current) return;
+    restore()
+      .then((saved) => setJobs((list) => [...saved, ...list]))
+      .catch(() => {})
+      .finally(() => setReady(true));
+    return () => worker.current?.w.terminate();
+  }, []);
 
-    const key = settings.gray ? "gray" : "color";
-    let job: Job | undefined;
-    if (running) {
-      job = jobs.find((j) => j.status === "waiting");
-      if (!job) return setRunning(false);
-    } else {
-      const needs = (j: Job) => (j.status === "waiting" || j.status === "done") && !j.estimates[key]?.complete;
-      job = jobs.find((j) => j.id === selected && needs(j)) ?? jobs.find(needs);
-      if (!job) return;
-    }
+  const patch = useCallback((id: string, change: Partial<Job>) => {
+    setJobs((list) => list.map((j) => (j.id === id ? { ...j, ...change } : j)));
+  }, []);
 
-    const { id, file, password } = job;
-    const mode = running ? "compress" : "estimate";
+  const stop = () => {
+    worker.current?.w.terminate();
+    worker.current = null;
+  };
+
+  useEffect(() => {
+    if (!running.length || worker.current) return;
+    const id = running[0];
+    const next = () => setRunning((ids) => ids.filter((x) => x !== id));
+    const job = jobs.find((j) => j.id === id);
+    if (!job) return next();
+
     const w = new Worker("/engine/worker.js", { type: "module" });
-    task.current = { id, mode, w };
-    const finish = (change: Partial<Job> | ((j: Job) => Partial<Job>)) => {
-      patch(id, change);
+    worker.current = { id, w };
+    const finish = (change: Partial<Job>) => {
       stop();
+      patch(id, change);
+      next();
     };
-    const estimated = (change: object) => (j: Job) => ({
-      estimates: { ...j.estimates, [key]: { ...j.estimates[key], ...change } },
-    });
-
+    const target = targetBytes(settings, job.file.size);
     w.onmessage = ({ data }) => {
-      if (data.type === "progress") patch(id, { page: data.page, total: data.total, level: data.level });
-      else if (data.type === "pages") patch(id, { pages: data.count });
-      else if (data.type === "estimate") patch(id, estimated({ [data.level]: data.size }));
-      else if (data.type === "estimated") finish(estimated({ complete: true }));
+      if (data.type === "progress") patch(id, { pass: data.pass, page: data.page, total: data.total });
       else if (data.type === "password")
-        finish({ status: "password", note: password ? "That password did not work." : "This PDF is locked." });
-      else if (data.type === "error") {
-        // A failed estimate should not stop the user from trying the real thing, unless the file is unreadable.
-        if (mode === "estimate" && /memory/i.test(data.message)) finish(estimated({ complete: true }));
-        else finish({ status: "error", note: data.message });
-      } else {
-        const kept = data.blob.size >= file.size;
-        const blob: Blob = kept ? file : data.blob;
-        const target = settings.useTarget ? Number(settings.targetMB) * 1024 * 1024 : 0;
+        finish({ status: "password", note: job.password ? "That password did not work." : "This PDF is locked." });
+      else if (data.type === "error") finish({ status: "error", note: data.message });
+      else {
+        const kept = data.blob.size >= job.file.size;
+        const blob: Blob = kept ? job.file : data.blob;
         const notes = [
-          kept && "Already well compressed, so your original is kept.",
-          target && blob.size > target && "Could not reach the target size; this is the smallest result.",
-          !kept && data.damaged && "Problems in the original were repaired. Check the pages before using it.",
-          !kept && password && "The new file has no password.",
+          kept && "This file cannot be made smaller, so your original is kept.",
+          !kept && blob.size > target && "Your goal is out of reach. This is the smallest result.",
+          !kept && data.damaged && "Problems in the original were repaired. Check the pages.",
+          !kept && job.password && "The new file has no password.",
         ].filter(Boolean);
-        finish({ status: "done", blob, url: URL.createObjectURL(blob), kept, level: data.level, pages: data.pages, note: notes.join(" ") });
+        const change: Partial<Job> = { status: "done", blob, kept, pages: data.pages, note: notes.join(" ") };
+        // A result made from a locked file is not written to disk without its password.
+        if (!job.password) keep({ ...job, ...change });
+        finish({ ...change, url: URL.createObjectURL(blob) });
       }
     };
     w.onerror = () => finish({ status: "error", note: "The compression engine did not load. Check your connection and retry." });
-
-    if (mode === "compress") patch(id, { status: "working", page: 0, total: 0, note: "" });
-    const target = Number(settings.targetMB);
-    w.postMessage({
-      mode,
-      file,
-      password,
-      level: settings.level,
-      gray: settings.gray,
-      targetBytes: settings.useTarget && target > 0 ? target * 1024 * 1024 : 0,
-    });
-  }, [running, jobs, settings, selected, tick, patch, stop]);
+    patch(id, { status: "working", pass: 1, page: 0, total: 0, note: "" });
+    w.postMessage({ mode: "compress", file: job.file, password: job.password, gray: settings.gray, targetBytes: target });
+  }, [running, jobs, settings, patch]);
 
   const release = (job: Job) => job.url && URL.revokeObjectURL(job.url);
+  const fresh: Partial<Job> = { status: "waiting", blob: undefined, url: undefined, kept: false, note: "" };
 
   const add = (files: Iterable<File>) => {
-    const next: Job[] = Array.from(files)
+    const added: Job[] = Array.from(files)
       .filter((f) => f.type === "application/pdf" || /\.pdf$/i.test(f.name))
-      .map((file) => ({ id: crypto.randomUUID(), file, status: "waiting", estimates: {} }));
-    setJobs((list) => [...list, ...next]);
-    return next;
+      .map((file, i) => ({ id: crypto.randomUUID(), file, addedAt: Date.now() + i, status: "waiting" }));
+    setJobs((list) => [...list, ...added]);
+    added.forEach(keep);
+    return added;
   };
 
   const remove = (id: string) => {
-    const job = jobs.find((j) => j.id === id);
-    if (job) release(job);
+    if (worker.current?.id === id) stop();
+    jobs.filter((j) => j.id === id).forEach(release);
+    setRunning((ids) => ids.filter((x) => x !== id));
     setJobs((list) => list.filter((j) => j.id !== id));
-    if (task.current?.id === id) stop();
+    forget(id).catch(() => {});
+  };
+
+  const start = (ids: string[]) => {
+    jobs.filter((j) => ids.includes(j.id)).forEach((j) => {
+      release(j);
+      patch(j.id, fresh);
+    });
+    setRunning(ids);
   };
 
   const cancel = () => {
-    const id = task.current?.id;
-    setRunning(false);
-    if (id) patch(id, { status: "waiting" });
+    const id = worker.current?.id;
     stop();
+    setRunning([]);
+    if (id) patch(id, fresh);
   };
-
-  const start = () => {
-    // Running again re-does finished files with the current settings.
-    if (!jobs.some((j) => j.status === "waiting")) {
-      jobs.forEach(release);
-      setJobs((list) =>
-        list.map((j) => (j.status === "done" ? { ...j, status: "waiting", blob: undefined, url: undefined, note: "" } : j)),
-      );
-    }
-    setRunning(true);
-  };
-
-  const unlock = (id: string, password: string) => patch(id, { status: "waiting", password, note: "", estimates: {} });
 
   const clear = () => {
-    setRunning(false);
-    jobs.forEach(release);
-    setJobs([]);
     stop();
+    setRunning([]);
+    jobs.forEach((j) => {
+      release(j);
+      forget(j.id).catch(() => {});
+    });
+    setJobs([]);
   };
 
-  return { jobs, running, add, remove, cancel, start, unlock, clear };
+  const unlock = (id: string, password: string) => patch(id, { status: "waiting", password, note: "" });
+
+  return { jobs, ready, running: running.length > 0, add, remove, start, cancel, clear, unlock, patch };
 }

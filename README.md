@@ -5,11 +5,11 @@ Built with Next.js and [Ghostscript WebAssembly](https://github.com/okathira/gho
 
 ## Features
 - One-screen layout with light and dark themes
-- Four compression levels, or "fit under N MB"
-- Estimated output size for each level, measured from sample pages before you compress
+- Choose how much smaller (10-90%) or a size limit in MB; the app tries settings until it meets the goal
+- Before and after view of any page, with zoom
 - Black and white option
-- Several files at once, processed one by one; ZIP download
-- Page-by-page progress and cancel
+- Several files, compressed one by one; ZIP download
+- Files and results stay in the browser for 24 hours, so a refresh does not lose them (passwords are never stored)
 - Password-protected PDFs (the output has no password)
 
 ## Run

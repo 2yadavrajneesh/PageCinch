@@ -1,0 +1,99 @@
+"use client";
+
+import { useState } from "react";
+import { formatBytes, outputName } from "@/lib/format";
+import { targetBytes, type Job, type Settings } from "@/lib/types";
+
+type Props = {
+  job: Job;
+  settings: Settings;
+  onSettings: (change: Partial<Settings>) => void;
+  running: boolean;
+  others: number; // files waiting besides this one
+  onStart: (all: boolean) => void;
+  onCancel: () => void;
+  onUnlock: (password: string) => void;
+};
+
+export function Panel({ job, settings, onSettings, running, others, onStart, onCancel, onUnlock }: Props) {
+  const [password, setPassword] = useState("");
+  const target = targetBytes(settings, job.file.size);
+  const done = job.status === "done" && job.blob;
+  const saved = done ? Math.round((1 - job.blob!.size / job.file.size) * 100) : 0;
+  const usable = target > 0 && job.status !== "password" && job.status !== "error";
+
+  return (
+    <div className="panel">
+      <div className="controls">
+        <fieldset disabled={running}>
+          <div className="switch" role="group" aria-label="Set the goal by">
+            <button aria-pressed={settings.goal === "percent"} onClick={() => onSettings({ goal: "percent" })}>By percent</button>
+            <button aria-pressed={settings.goal === "size"} onClick={() => onSettings({ goal: "size" })}>By size</button>
+          </div>
+
+          {settings.goal === "percent" ? (
+            <>
+              <label className="big" htmlFor="percent">{settings.percent}% <span>smaller</span></label>
+              <input id="percent" type="range" min="10" max="90" step="5" value={settings.percent}
+                onChange={(e) => onSettings({ percent: Number(e.target.value) })} />
+              <div className="chips">
+                {[25, 50, 75].map((p) => (
+                  <button key={p} aria-pressed={settings.percent === p} onClick={() => onSettings({ percent: p })}>{p}%</button>
+                ))}
+              </div>
+            </>
+          ) : (
+            <label className="big size">
+              Under
+              <input type="number" min="0.1" step="any" value={settings.targetMB} onChange={(e) => onSettings({ targetMB: e.target.value })} />
+              MB
+            </label>
+          )}
+
+          <p className="goal">Goal: {formatBytes(target)} or less, from {formatBytes(job.file.size)}</p>
+          <label className="check">
+            <input type="checkbox" checked={settings.gray} onChange={(e) => onSettings({ gray: e.target.checked })} />
+            Black and white
+          </label>
+        </fieldset>
+      </div>
+
+      <div className="outcome">
+        {done && (
+          <div className="result">
+            <b>{formatBytes(job.blob!.size)}</b>
+            {!job.kept && <em>{saved < 1 ? "under 1%" : `${Math.min(saved, 99)}%`} smaller</em>}
+          </div>
+        )}
+        {job.status === "working" && (
+          <div role="status">
+            <p>Try {job.pass}: {job.total ? `page ${job.page} of ${job.total}` : "opening…"}</p>
+            <progress max={job.total || 1} value={job.total ? job.page : undefined} />
+          </div>
+        )}
+        {job.note && <p className={`note ${job.status === "done" ? "" : "bad"}`}>{job.note}</p>}
+
+        {job.status === "password" && (
+          <form className="unlock" onSubmit={(e) => { e.preventDefault(); onUnlock(password); }}>
+            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="PDF password" required />
+            <button className="btn primary" type="submit">Unlock</button>
+          </form>
+        )}
+
+        {running ? (
+          <button className="btn stop" onClick={onCancel}>Cancel</button>
+        ) : (
+          <>
+            {done && (
+              <a className="btn primary" href={job.url} download={job.kept ? job.file.name : outputName(job.file.name)}>Download</a>
+            )}
+            <button className={`btn ${done ? "" : "primary"}`} disabled={!usable} onClick={() => onStart(false)}>
+              {done ? "Compress again" : "Compress"}
+            </button>
+            {others > 0 && <button className="btn" disabled={target <= 0} onClick={() => onStart(true)}>Compress all</button>}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

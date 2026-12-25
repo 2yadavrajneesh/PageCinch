@@ -1,22 +1,20 @@
-export type Level = "light" | "balanced" | "strong" | "extreme";
-
-export type Settings = { level: Level; useTarget: boolean; targetMB: string; gray: boolean };
-
-/** Estimated output bytes per level. `complete` once every level is in, or estimating failed. */
-export type Estimate = Partial<Record<Level, number>> & { complete?: boolean };
+export type Settings = { goal: "percent" | "size"; percent: number; targetMB: string; gray: boolean };
 
 export type Job = {
   id: string;
   file: File;
+  addedAt: number;
   status: "waiting" | "working" | "done" | "password" | "error";
   password?: string;
   pages?: number;
-  estimates: { color?: Estimate; gray?: Estimate };
+  pass?: number;
   page?: number;
   total?: number;
-  level?: Level;
   blob?: Blob;
   url?: string;
   kept?: boolean; // compression did not help, so the original is offered
   note?: string;
 };
+
+export const targetBytes = (s: Settings, size: number) =>
+  s.goal === "percent" ? size * (1 - s.percent / 100) : (Number(s.targetMB) || 0) * 1024 * 1024;
