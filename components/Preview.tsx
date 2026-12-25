@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { runTask } from "@/lib/engine";
 import type { Job } from "@/lib/types";
 
 type Props = { job: Job; paused: boolean; onChange: (change: Partial<Job>) => void };
@@ -11,32 +12,43 @@ export function Preview({ job, paused, onChange }: Props) {
   const [before, setBefore] = useState<{ page: number; url: string }>();
   const [after, setAfter] = useState<{ page: number; blob: Blob; url: string }>();
   const [zoom, setZoom] = useState(false);
+  const [failed, setFailed] = useState("");
   const [spot, setSpot] = useState("50% 50%");
   const change = useRef(onChange);
   change.current = onChange;
   const output = job.status === "done" && !job.kept ? job.blob : undefined;
-  const blocked = job.status === "password" || job.status === "error";
+  const blocked = job.status === "password";
 
   const needBefore = before?.page !== page;
   const needAfter = !!output && (after?.page !== page || after.blob !== output);
 
   useEffect(() => {
     if (paused || blocked || (!needBefore && !needAfter && job.pages)) return;
-    const w = new Worker("/engine/worker.js", { type: "module" });
-    w.onmessage = ({ data }) => {
-      if (data.type === "pages") change.current({ pages: data.count });
-      else if (data.type === "before") setBefore({ page, url: URL.createObjectURL(data.image) });
-      else if (data.type === "after") setAfter({ page, blob: output!, url: URL.createObjectURL(data.image) });
-      else {
-        if (data.type === "password")
-          change.current({ status: "password", note: job.password ? "That password did not work." : "This PDF is locked." });
-        if (data.type === "error") change.current({ status: "error", note: data.message });
-        w.terminate();
+    const abort = new AbortController();
+    const { signal } = abort;
+    const { file, password } = job;
+    setFailed("");
+    // A preview that fails never fails the file: it can still be compressed.
+    (async () => {
+      if (!job.pages) {
+        const r = await runTask({ task: "count", file, password }, signal);
+        if (r.type === "password")
+          return change.current({ status: "password", note: password ? "That password did not work." : "This PDF is locked." });
+        if (r.type === "done") change.current({ pages: r.pages });
       }
-    };
-    w.postMessage({ mode: "preview", file: job.file, output: needAfter ? output : undefined, page, password: job.password,
-      needCount: !job.pages, needBefore });
-    return () => w.terminate();
+      if (needBefore) {
+        const r = await runTask({ task: "render", file, page, password }, signal);
+        if (r.type === "done") setBefore({ page, url: URL.createObjectURL(r.image!) });
+        else setFailed("This page cannot be previewed");
+      }
+      if (needAfter) {
+        // The compressed copy never has a password.
+        const r = await runTask({ task: "render", file: output, page }, signal);
+        if (r.type === "done") setAfter({ page, blob: output!, url: URL.createObjectURL(r.image!) });
+        else setFailed("This page cannot be previewed");
+      }
+    })().catch(() => {});
+    return () => abort.abort();
     // Restarts only when what should be on screen changes, not as each picture arrives.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [job.file, job.password, output, page, paused, blocked]);
@@ -62,11 +74,11 @@ export function Preview({ job, paused, onChange }: Props) {
   return (
     <section className="preview">
       <div className="panes">
-        {pane("Original", !needBefore ? before?.url : undefined, blocked ? "No preview" : paused ? "Compressing…" : "Drawing page…")}
+        {pane("Original", !needBefore ? before?.url : undefined, blocked ? "No preview" : paused ? "Compressing…" : failed || "Drawing page…")}
         {pane(
           "Compressed",
           output && !needAfter ? after?.url : undefined,
-          job.kept ? "Same as the original" : output ? "Drawing page…" : job.status === "working" ? "Compressing…" : "Compress to compare",
+          job.kept ? "Same as the original" : output ? failed || "Drawing page…" : job.status === "working" ? "Compressing…" : "Compress to compare",
         )}
       </div>
       <div className="pager">

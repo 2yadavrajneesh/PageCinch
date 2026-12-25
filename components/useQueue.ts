@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { compress } from "@/lib/compress";
 import { forget, restore, save } from "@/lib/store";
 import { targetBytes, type Job, type Settings } from "@/lib/types";
 
@@ -9,7 +10,7 @@ export function useQueue(settings: Settings, onStorageFull: () => void) {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [running, setRunning] = useState<string[]>([]); // ids still to compress
   const [ready, setReady] = useState(false);
-  const worker = useRef<{ id: string; w: Worker } | null>(null);
+  const current = useRef<{ id: string; abort: AbortController } | null>(null);
   const full = useRef(onStorageFull);
   full.current = onStorageFull;
 
@@ -20,7 +21,7 @@ export function useQueue(settings: Settings, onStorageFull: () => void) {
       .then((saved) => setJobs((list) => [...saved, ...list]))
       .catch(() => {})
       .finally(() => setReady(true));
-    return () => worker.current?.w.terminate();
+    return () => current.current?.abort.abort();
   }, []);
 
   const patch = useCallback((id: string, change: Partial<Job>) => {
@@ -28,48 +29,57 @@ export function useQueue(settings: Settings, onStorageFull: () => void) {
   }, []);
 
   const stop = () => {
-    worker.current?.w.terminate();
-    worker.current = null;
+    current.current?.abort.abort();
+    current.current = null;
   };
 
   useEffect(() => {
-    if (!running.length || worker.current) return;
+    if (!running.length || current.current) return;
     const id = running[0];
     const next = () => setRunning((ids) => ids.filter((x) => x !== id));
     const job = jobs.find((j) => j.id === id);
     if (!job) return next();
 
-    const w = new Worker("/engine/worker.js", { type: "module" });
-    worker.current = { id, w };
+    const abort = new AbortController();
+    current.current = { id, abort };
     const finish = (change: Partial<Job>) => {
-      stop();
+      current.current = null;
       patch(id, change);
       next();
     };
     const target = targetBytes(settings, job.file.size);
-    w.onmessage = ({ data }) => {
-      if (data.type === "progress") patch(id, { pass: data.pass, page: data.page, total: data.total });
-      else if (data.type === "password")
-        finish({ status: "password", note: job.password ? "That password did not work." : "This PDF is locked." });
-      else if (data.type === "error") finish({ status: "error", note: data.message });
-      else {
-        const kept = data.blob.size >= job.file.size;
-        const blob: Blob = kept ? job.file : data.blob;
+    patch(id, { status: "working", pass: 1, page: 0, total: 0, note: "" });
+    compress(job.file, target, { gray: settings.gray, password: job.password }, abort.signal, (pass, page, total) =>
+      patch(id, { pass, page, total }),
+    )
+      .then((result) => {
+        if (result.type === "password")
+          return finish({ status: "password", note: job.password ? "That password did not work." : "This PDF is locked." });
+        if (result.type === "error")
+          return finish({
+            status: "error",
+            note: `${
+              result.memory
+                ? "This file needs more memory than the browser allows."
+                : "This PDF could not be compressed."
+            } Details: ${result.detail}`,
+          });
+        const kept = result.blob.size >= job.file.size;
+        const blob: Blob = kept ? job.file : result.blob;
         const notes = [
           kept && "This file cannot be made smaller, so your original is kept.",
           !kept && blob.size > target && "Your goal is out of reach. This is the smallest result.",
-          !kept && data.damaged && "Problems in the original were repaired. Check the pages.",
+          !kept && result.damaged && "Problems in the original were repaired. Check the pages.",
           !kept && job.password && "The new file has no password.",
         ].filter(Boolean);
-        const change: Partial<Job> = { status: "done", blob, kept, pages: data.pages, note: notes.join(" ") };
+        const change: Partial<Job> = { status: "done", blob, kept, pages: result.pages, note: notes.join(" ") };
         // A result made from a locked file is not written to disk without its password.
         if (!job.password) keep({ ...job, ...change });
         finish({ ...change, url: URL.createObjectURL(blob) });
-      }
-    };
-    w.onerror = () => finish({ status: "error", note: "The compression engine did not load. Check your connection and retry." });
-    patch(id, { status: "working", pass: 1, page: 0, total: 0, note: "" });
-    w.postMessage({ mode: "compress", file: job.file, password: job.password, gray: settings.gray, targetBytes: target });
+      })
+      .catch(() => {
+        // Cancelled: whoever cancelled has already updated the list.
+      });
   }, [running, jobs, settings, patch]);
 
   const release = (job: Job) => job.url && URL.revokeObjectURL(job.url);
@@ -85,7 +95,7 @@ export function useQueue(settings: Settings, onStorageFull: () => void) {
   };
 
   const remove = (id: string) => {
-    if (worker.current?.id === id) stop();
+    if (current.current?.id === id) stop();
     jobs.filter((j) => j.id === id).forEach(release);
     setRunning((ids) => ids.filter((x) => x !== id));
     setJobs((list) => list.filter((j) => j.id !== id));
@@ -101,7 +111,7 @@ export function useQueue(settings: Settings, onStorageFull: () => void) {
   };
 
   const cancel = () => {
-    const id = worker.current?.id;
+    const id = current.current?.id;
     stop();
     setRunning([]);
     if (id) patch(id, fresh);

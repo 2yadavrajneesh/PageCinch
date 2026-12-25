@@ -20,7 +20,7 @@ export function Panel({ job, settings, onSettings, running, others, onStart, onC
   const target = targetBytes(settings, job.file.size);
   const done = job.status === "done" && job.blob;
   const saved = done ? Math.round((1 - job.blob!.size / job.file.size) * 100) : 0;
-  const usable = target > 0 && job.status !== "password" && job.status !== "error";
+  const usable = target > 0 && job.status !== "password";
 
   return (
     <div className="panel">
