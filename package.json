@@ -1,0 +1,31 @@
+{
+  "name": "pagecinch",
+  "version": "1.0.0",
+  "private": true,
+  "description": "PageCinch: compress large PDFs in your browser. Files never leave your device.",
+  "license": "AGPL-3.0-or-later",
+  "engines": {
+    "node": ">=20.9.0"
+  },
+  "scripts": {
+    "engine": "node scripts/copy-engine.mjs",
+    "dev": "npm run engine && next dev",
+    "build": "npm run engine && next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@fontsource-variable/archivo": "^5.3.1",
+    "@okathira/ghostpdl-wasm": "^1.1.0",
+    "jszip": "^3.10.2",
+    "next": "^16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "^5.9.3"
+  }
+}
