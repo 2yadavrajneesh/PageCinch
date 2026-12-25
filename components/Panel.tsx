@@ -17,14 +17,28 @@ type Props = {
 
 export function Panel({ job, settings, onSettings, running, others, onStart, onCancel, onUnlock }: Props) {
   const [password, setPassword] = useState("");
+  const [open, setOpen] = useState(false); // all options, on phones only
   const target = targetBytes(settings, job.file.size);
   const done = job.status === "done" && job.blob;
   const saved = done ? Math.round((1 - job.blob!.size / job.file.size) * 100) : 0;
   const usable = target > 0 && job.status !== "password";
 
   return (
-    <div className="panel">
+    <div className={`panel ${open ? "open" : ""}`}>
       <div className="controls">
+        <div className="quick">
+          {!open && (settings.goal === "percent" ? (
+            [25, 50, 75].map((p) => (
+              <button key={p} className="btn" disabled={running} aria-pressed={settings.percent === p}
+                onClick={() => onSettings({ percent: p })}>{p}%</button>
+            ))
+          ) : (
+            <button className="btn summary" onClick={() => setOpen(true)}>Under {settings.targetMB || "?"} MB</button>
+          ))}
+          <button className="btn more" aria-expanded={open} onClick={() => setOpen(!open)}>
+            {open ? "Hide options ▾" : settings.goal === "percent" && ![25, 50, 75].includes(settings.percent) ? `${settings.percent}% ▴` : "More ▴"}
+          </button>
+        </div>
         <fieldset disabled={running}>
           <div className="switch" role="group" aria-label="Set the goal by">
             <button aria-pressed={settings.goal === "percent"} onClick={() => onSettings({ goal: "percent" })}>By percent</button>
@@ -50,14 +64,19 @@ export function Panel({ job, settings, onSettings, running, others, onStart, onC
             </label>
           )}
 
-          <p className="goal">Goal: {formatBytes(target)} or less, from {formatBytes(job.file.size)}</p>
+          <p className="goal">
+            <span className="wide">Goal: </span>{formatBytes(target)} or less<span className="wide">, from {formatBytes(job.file.size)}</span>
+          </p>
           <label className="check">
             <input type="checkbox" checked={settings.gray} onChange={(e) => onSettings({ gray: e.target.checked })} />
             Black and white
           </label>
           <label className="check">
             <input type="checkbox" checked={settings.exact} onChange={(e) => onSettings({ exact: e.target.checked })} />
-            <span>Match the goal exactly <small>(slower, several tries)</small></span>
+            <span>
+              <span className="wide">Match the goal exactly <small>(slower, several tries)</small></span>
+              <span className="narrow">Exact goal</span>
+            </span>
           </label>
         </fieldset>
       </div>

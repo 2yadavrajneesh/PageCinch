@@ -2,6 +2,7 @@
 
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { formatBytes } from "@/lib/format";
 import type { Job } from "@/lib/types";
 
 /** Opens a PDF with PDF.js, which reads pages only as they are asked for. */
@@ -60,7 +61,7 @@ type PaneProps = {
   onMove: (e: PointerEvent<HTMLDivElement>) => void;
 };
 
-function Pane({ title, doc, page, empty, zoom, spot, onZoom, onMove }: PaneProps) {
+function Pane({ title, doc, page, empty, zoom, spot, onZoom, onMove, active }: PaneProps & { active: boolean }) {
   const holder = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState<{ doc: PDFDocumentProxy; page: number; failed?: boolean }>();
   const current = shown && shown.doc === doc && shown.page === page ? shown : undefined;
@@ -94,7 +95,7 @@ function Pane({ title, doc, page, empty, zoom, spot, onZoom, onMove }: PaneProps
   }, [doc, page, title]);
 
   return (
-    <figure>
+    <figure className={active ? "active" : ""}>
       <figcaption>{title}</figcaption>
       <div className={`sheet ${zoom ? "zoomed" : ""}`} onPointerMove={onMove} onClick={onZoom}>
         <div ref={holder} hidden={!current || current.failed} style={{ ["--spot" as string]: spot }} />
@@ -110,6 +111,9 @@ export function Preview({ job, onChange }: { job: Job; onChange: (change: Partia
   const [zoom, setZoom] = useState(false);
   const [spot, setSpot] = useState("50% 50%");
   const output = job.status === "done" && !job.kept ? job.blob : undefined;
+  // Narrow screens show one side at a time: the new result as soon as there is one.
+  const [view, setView] = useState<"before" | "after">("before");
+  useEffect(() => setView(output ? "after" : "before"), [output]);
 
   const before = usePdf(job.status === "password" ? undefined : job.file, job.password, () =>
     onChange({ status: "password", note: job.password ? "That password did not work." : "This PDF is locked." }),
@@ -126,10 +130,18 @@ export function Preview({ job, onChange }: { job: Job; onChange: (change: Partia
 
   return (
     <section className="preview">
+      <div className="tabs" role="group" aria-label="Preview side">
+        <button aria-pressed={view === "before"} onClick={() => setView("before")}>
+          Original <small>{formatBytes(job.file.size)}</small>
+        </button>
+        <button aria-pressed={view === "after"} onClick={() => setView("after")}>
+          Compressed {job.status === "done" && job.blob && <small>{formatBytes(job.blob.size)}</small>}
+        </button>
+      </div>
       <div className="panes">
-        <Pane title="Original" doc={before.doc} {...shared}
+        <Pane title="Original" active={view === "before"} doc={before.doc} {...shared}
           empty={job.status === "password" ? "No preview" : before.failed ? "This file cannot be previewed" : "Drawing page…"} />
-        <Pane title="Compressed" doc={after.doc} {...shared}
+        <Pane title="Compressed" active={view === "after"} doc={after.doc} {...shared}
           empty={
             job.kept ? "Same as the original"
               : output ? (after.failed ? "This file cannot be previewed" : "Drawing page…")

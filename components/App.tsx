@@ -138,16 +138,16 @@ export function App() {
           {ready && (
             <button className="drop" onClick={pick}>
               <Logo size={64} />
-              <strong>Drop PDFs here</strong>
-              <span>or click to choose. 200 MB and larger is fine on a computer with enough memory.</span>
+              <strong><span className="wide">Drop PDFs here</span><span className="narrow">Choose PDFs</span></strong>
+              <span><span className="wide">or click to choose. </span>200 MB and larger is fine on a computer with enough memory.</span>
             </button>
           )}
           {message && <p className="note bad" role="alert">{message}</p>}
         </main>
       ) : (
         <>
-          <aside aria-label="Files">
-            <button className="btn add" onClick={pick}>+ Add PDFs</button>
+          <aside aria-label="Files" className={jobs.length > 1 ? "many" : ""}>
+            <button className="btn add" onClick={pick}>+ Add<span className="wide">&nbsp;PDFs</span></button>
             <ul>
               {jobs.map((j) => (
                 <li key={j.id} className={j.id === current.id ? "on" : ""}>
@@ -166,7 +166,7 @@ export function App() {
             </ul>
             <div className="side">
               {done.length > 1 && <button className="btn" onClick={downloadZip} disabled={zipping}>{zipping ? "Zipping…" : "Download ZIP"}</button>}
-              <button className="btn" onClick={askClear}>Clear all</button>
+              <button className="btn" onClick={askClear}>Clear<span className="wide">&nbsp;all</span></button>
               <small>Kept in this browser for 24 hours.</small>
             </div>
           </aside>
