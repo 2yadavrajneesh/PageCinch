@@ -3,6 +3,7 @@
 import JSZip from "jszip";
 import { useEffect, useRef, useState } from "react";
 import { formatBytes, outputName } from "@/lib/format";
+import { About } from "./About";
 import type { Settings } from "@/lib/types";
 import { Logo } from "./Logo";
 import { Panel } from "./Panel";
@@ -108,7 +109,8 @@ export function App() {
       <header>
         <Logo />
         <span className="brand">PageCinch</span>
-        <span className="private">Files stay on your device</span>
+        <span className="gap" />
+        <About />
         <ThemeToggle />
       </header>
       <input ref={input} type="file" accept="application/pdf,.pdf" multiple hidden
