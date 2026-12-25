@@ -55,6 +55,10 @@ export function Panel({ job, settings, onSettings, running, others, onStart, onC
             <input type="checkbox" checked={settings.gray} onChange={(e) => onSettings({ gray: e.target.checked })} />
             Black and white
           </label>
+          <label className="check">
+            <input type="checkbox" checked={settings.exact} onChange={(e) => onSettings({ exact: e.target.checked })} />
+            <span>Match the goal exactly <small>(slower, several tries)</small></span>
+          </label>
         </fieldset>
       </div>
 
@@ -67,7 +71,7 @@ export function Panel({ job, settings, onSettings, running, others, onStart, onC
         )}
         {job.status === "working" && (
           <div role="status">
-            <p>Try {job.pass}: {job.total ? `page ${job.page} of ${job.total}` : "opening…"}</p>
+            <p>{settings.exact ? `Try ${job.pass}: ` : ""}{job.total ? `Page ${job.page} of ${job.total}` : "Opening…"}</p>
             <progress max={job.total || 1} value={job.total ? job.page : undefined} />
           </div>
         )}

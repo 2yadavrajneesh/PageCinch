@@ -1,7 +1,7 @@
-/** Runs one engine task in its own worker and frees the worker afterwards. */
+/** Runs one compression in its own worker and frees the worker afterwards. */
 
 export type Result =
-  | { type: "done"; blob?: Blob; image?: Blob; pages?: number; damaged?: boolean }
+  | { type: "done"; blob?: Blob; pages?: number; damaged?: boolean }
   | { type: "password" }
   | { type: "error"; memory: boolean; detail: string };
 

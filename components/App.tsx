@@ -12,7 +12,7 @@ import { ThemeToggle } from "./ThemeToggle";
 import { useQueue } from "./useQueue";
 
 export function App() {
-  const [settings, setSettings] = useState<Settings>({ goal: "percent", percent: 50, targetMB: "20", gray: false });
+  const [settings, setSettings] = useState<Settings>({ goal: "percent", percent: 50, targetMB: "20", gray: false, exact: false });
   const [selected, setSelected] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const { jobs, ready, running, add, remove, start, cancel, clear, unlock, patch } = useQueue(settings, () =>
@@ -154,19 +154,19 @@ export function App() {
             </div>
           </aside>
 
+          <Panel key={current.id} job={current} settings={settings} onSettings={set} running={running}
+            others={jobs.filter((j) => j.id !== current.id && j.status === "waiting").length}
+            onStart={(all) => start(all ? jobs.filter((j) => j.status === "waiting").map((j) => j.id) : [current.id])}
+            onCancel={cancel} onUnlock={(p) => unlock(current.id, p)} />
+
           <main>
             <div className="stage-head">
               <h1 title={current.file.name}>{current.file.name}</h1>
               <p>{formatBytes(current.file.size)}</p>
             </div>
             {message && <p className="note bad" role="alert">{message}</p>}
-            <Preview key={current.id} job={current} paused={running} onChange={(c) => patch(current.id, c)} />
+            <Preview key={current.id} job={current} onChange={(c) => patch(current.id, c)} />
           </main>
-
-          <Panel key={current.id} job={current} settings={settings} onSettings={set} running={running}
-            others={jobs.filter((j) => j.id !== current.id && j.status === "waiting").length}
-            onStart={(all) => start(all ? jobs.filter((j) => j.status === "waiting").map((j) => j.id) : [current.id])}
-            onCancel={cancel} onUnlock={(p) => unlock(current.id, p)} />
         </>
       )}
     </div>

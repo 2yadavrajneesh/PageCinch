@@ -17,18 +17,22 @@ const STEPS: Step[] = [
   { dpi: 50, q: 2 },
 ];
 
+// For one-try mode: the step that usually lands near each percentage. Real files vary.
+const QUICK: [percent: number, step: number][] = [[30, 3], [60, 4], [80, 5], [87, 6], [92, 7], [100, 8]];
+
 type Found = { blob: Blob; pages: number; damaged: boolean; step: Step };
 type Failure = Extract<Result, { type: "error" }>;
 export type Outcome = ({ type: "done" } & Omit<Found, "step">) | { type: "password" } | Failure;
 
 /**
- * Finds the gentlest step whose result is small enough, by halving the range.
+ * One try uses the usual step for the goal. Exact mode finds the gentlest step whose result
+ * is small enough, by halving the range.
  * A step that runs out of memory is skipped: stronger steps need less.
  */
 export async function compress(
   file: Blob,
   target: number,
-  options: { gray: boolean; password?: string },
+  { exact, ...options }: { exact: boolean; gray: boolean; password?: string },
   signal: AbortSignal,
   onProgress: (attempt: number, page: number, total: number) => void,
 ): Promise<Outcome> {
@@ -40,7 +44,7 @@ export async function compress(
   /** Returns whether the step met the target, or null if the whole job cannot continue. */
   const run = async (step: Step) => {
     attempt++;
-    const r = await runTask({ task: "compress", file, step, ...options }, signal, (page, total) => onProgress(attempt, page, total));
+    const r = await runTask({ file, step, ...options }, signal, (page, total) => onProgress(attempt, page, total));
     if (r.type === "password") return null;
     if (r.type === "error") {
       failure = r;
@@ -52,6 +56,16 @@ export async function compress(
     if (fits && (!best || found.blob.size > best.blob.size)) best = found;
     return fits;
   };
+
+  if (!exact) {
+    const percent = (1 - target / file.size) * 100;
+    let step = (QUICK.find(([limit]) => percent <= limit) ?? QUICK[QUICK.length - 1])[1];
+    // Another try only if this one ran out of memory or did not make the file any smaller.
+    while ((await run(STEPS[step])) !== null && !((smallest as Found | undefined)?.blob.size! < file.size) && ++step < STEPS.length);
+    if (!smallest) return failure ?? { type: "password" };
+    const { blob, pages, damaged } = smallest as Found;
+    return { type: "done", blob, pages, damaged };
+  }
 
   let low = 0;
   let high = STEPS.length - 1;

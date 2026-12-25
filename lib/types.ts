@@ -1,4 +1,4 @@
-export type Settings = { goal: "percent" | "size"; percent: number; targetMB: string; gray: boolean };
+export type Settings = { goal: "percent" | "size"; percent: number; targetMB: string; gray: boolean; exact: boolean };
 
 export type Job = {
   id: string;

@@ -62,36 +62,9 @@ async function compress({ file, step: { dpi, q }, gray, password }) {
   return { type: "done", blob: new Blob([gs.FS.readFile("/out.pdf")], { type: "application/pdf" }), pages: total, damaged };
 }
 
-async function count({ file, password }) {
-  let pages = 0;
-  let locked = false;
-  const gs = await engine(file, (line) => {
-    if (isLocked(line)) locked = true;
-    if (/^\d+$/.test(line.trim())) pages ||= Number(line);
-  });
-  try {
-    gs.callMain(["-dNODISPLAY", "-dQUIET", "-dBATCH", "-dNOPAUSE", "--permit-file-read=/in.pdf", ...secret(password),
-      "-c", "(/in.pdf) (r) file runpdfbegin pdfpagecount = quit"]);
-  } catch {
-    // judged from the output
-  }
-  if (locked) return { type: "password" };
-  if (!pages) throw new Error("no pages found");
-  return { type: "done", pages };
-}
-
-/** Draws one page as a picture. The size is fixed, so very large pages cannot exhaust memory. */
-async function render({ file, page, password }) {
-  const gs = await engine(file);
-  gs.callMain(["-sDEVICE=png16m", "-g1200x1600", "-dPDFFitPage", "-dTextAlphaBits=4", "-dGraphicsAlphaBits=4",
-    "-dNOPAUSE", "-dBATCH", "-dSAFER", `-dFirstPage=${page}`, `-dLastPage=${page}`, ...secret(password),
-    "-sOutputFile=/page.png", "/in.pdf"]);
-  return { type: "done", image: new Blob([gs.FS.readFile("/page.png")], { type: "image/png" }) };
-}
-
 onmessage = async ({ data }) => {
   try {
-    postMessage(await { compress, count, render }[data.task](data));
+    postMessage(await compress(data));
   } catch (err) {
     const problem = lines.findLast((l) => /error|unable|fail/i.test(l)) ?? "";
     const detail = `${err?.message ?? err} ${problem}`.trim().slice(0, 200);

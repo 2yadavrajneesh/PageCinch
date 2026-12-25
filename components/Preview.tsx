@@ -1,90 +1,145 @@
 "use client";
 
+import type { PDFDocumentProxy } from "pdfjs-dist";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
-import { runTask } from "@/lib/engine";
 import type { Job } from "@/lib/types";
 
-type Props = { job: Job; paused: boolean; onChange: (change: Partial<Job>) => void };
-
-/** The same page before and after, so quality can be judged before downloading. */
-export function Preview({ job, paused, onChange }: Props) {
-  const [page, setPage] = useState(1);
-  const [before, setBefore] = useState<{ page: number; url: string }>();
-  const [after, setAfter] = useState<{ page: number; blob: Blob; url: string }>();
-  const [zoom, setZoom] = useState(false);
-  const [failed, setFailed] = useState("");
-  const [spot, setSpot] = useState("50% 50%");
-  const change = useRef(onChange);
-  change.current = onChange;
-  const output = job.status === "done" && !job.kept ? job.blob : undefined;
-  const blocked = job.status === "password";
-
-  const needBefore = before?.page !== page;
-  const needAfter = !!output && (after?.page !== page || after.blob !== output);
+/** Opens a PDF with PDF.js, which reads pages only as they are asked for. */
+function usePdf(blob: Blob | undefined, password: string | undefined, onLocked?: () => void) {
+  const [state, setState] = useState<{ blob?: Blob; doc?: PDFDocumentProxy; failed?: boolean }>({});
+  const locked = useRef(onLocked);
+  locked.current = onLocked;
 
   useEffect(() => {
-    if (paused || blocked || (!needBefore && !needAfter && job.pages)) return;
-    const abort = new AbortController();
-    const { signal } = abort;
-    const { file, password } = job;
-    setFailed("");
-    // A preview that fails never fails the file: it can still be compressed.
+    if (!blob) return;
+    let gone = false;
+    let close = () => {};
     (async () => {
-      if (!job.pages) {
-        const r = await runTask({ task: "count", file, password }, signal);
-        if (r.type === "password")
-          return change.current({ status: "password", note: password ? "That password did not work." : "This PDF is locked." });
-        if (r.type === "done") change.current({ pages: r.pages });
+      const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs"); // also runs in older browsers
+      pdfjs.GlobalWorkerOptions.workerSrc = "/pdfjs/worker.mjs";
+      const url = URL.createObjectURL(blob);
+      const task = pdfjs.getDocument({
+        url,
+        password,
+        cMapUrl: "/pdfjs/cmaps/",
+        cMapPacked: true,
+        standardFontDataUrl: "/pdfjs/standard_fonts/",
+        wasmUrl: "/pdfjs/wasm/",
+      });
+      close = () => {
+        URL.revokeObjectURL(url);
+        task.destroy();
+      };
+      if (gone) return close();
+      try {
+        const doc = await task.promise;
+        if (!gone) setState({ blob, doc });
+      } catch (err) {
+        if (gone) return;
+        if ((err as Error).name === "PasswordException") locked.current?.();
+        else setState({ blob, failed: true });
       }
-      if (needBefore) {
-        const r = await runTask({ task: "render", file, page, password }, signal);
-        if (r.type === "done") setBefore({ page, url: URL.createObjectURL(r.image!) });
-        else setFailed("This page cannot be previewed");
-      }
-      if (needAfter) {
-        // The compressed copy never has a password.
-        const r = await runTask({ task: "render", file: output, page }, signal);
-        if (r.type === "done") setAfter({ page, blob: output!, url: URL.createObjectURL(r.image!) });
-        else setFailed("This page cannot be previewed");
-      }
-    })().catch(() => {});
-    return () => abort.abort();
-    // Restarts only when what should be on screen changes, not as each picture arrives.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [job.file, job.password, output, page, paused, blocked]);
+    })().catch(() => !gone && setState({ blob, failed: true }));
+    return () => {
+      gone = true;
+      close();
+    };
+  }, [blob, password]);
 
-  useEffect(() => () => { if (before) URL.revokeObjectURL(before.url); }, [before]);
-  useEffect(() => () => { if (after) URL.revokeObjectURL(after.url); }, [after]);
+  return blob && state.blob === blob ? state : {};
+}
+
+type PaneProps = {
+  title: string;
+  doc?: PDFDocumentProxy;
+  page: number;
+  empty: string;
+  zoom: boolean;
+  spot: string;
+  onZoom: () => void;
+  onMove: (e: PointerEvent<HTMLDivElement>) => void;
+};
+
+function Pane({ title, doc, page, empty, zoom, spot, onZoom, onMove }: PaneProps) {
+  const holder = useRef<HTMLDivElement>(null);
+  const [shown, setShown] = useState<{ doc: PDFDocumentProxy; page: number; failed?: boolean }>();
+  const current = shown && shown.doc === doc && shown.page === page ? shown : undefined;
+
+  useEffect(() => {
+    if (!doc || page > doc.numPages) return;
+    let gone = false;
+    let cancel = () => {};
+    (async () => {
+      const source = await doc.getPage(page);
+      const base = source.getViewport({ scale: 1 });
+      // A bounded size keeps very large pages light.
+      const viewport = source.getViewport({ scale: 1800 / Math.max(base.width, base.height) });
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.ceil(viewport.width);
+      canvas.height = Math.ceil(viewport.height);
+      const render = source.render({ canvas, viewport });
+      cancel = () => render.cancel();
+      if (gone) return cancel();
+      await render.promise;
+      if (gone) return;
+      canvas.setAttribute("role", "img");
+      canvas.setAttribute("aria-label", `${title}, page ${page}`);
+      holder.current?.replaceChildren(canvas);
+      setShown({ doc, page });
+    })().catch(() => !gone && setShown({ doc, page, failed: true }));
+    return () => {
+      gone = true;
+      cancel();
+    };
+  }, [doc, page, title]);
+
+  return (
+    <figure>
+      <figcaption>{title}</figcaption>
+      <div className={`sheet ${zoom ? "zoomed" : ""}`} onPointerMove={onMove} onClick={onZoom}>
+        <div ref={holder} hidden={!current || current.failed} style={{ ["--spot" as string]: spot }} />
+        {(!current || current.failed) && <p>{current?.failed ? "This page cannot be previewed" : empty}</p>}
+      </div>
+    </figure>
+  );
+}
+
+/** The same page before and after, so quality can be judged before downloading. */
+export function Preview({ job, onChange }: { job: Job; onChange: (change: Partial<Job>) => void }) {
+  const [page, setPage] = useState(1);
+  const [zoom, setZoom] = useState(false);
+  const [spot, setSpot] = useState("50% 50%");
+  const output = job.status === "done" && !job.kept ? job.blob : undefined;
+
+  const before = usePdf(job.status === "password" ? undefined : job.file, job.password, () =>
+    onChange({ status: "password", note: job.password ? "That password did not work." : "This PDF is locked." }),
+  );
+  const after = usePdf(output, undefined);
+  const pages = before.doc?.numPages ?? job.pages;
 
   const pan = (e: PointerEvent<HTMLDivElement>) => {
     if (!zoom) return;
     const box = e.currentTarget.getBoundingClientRect();
     setSpot(`${((e.clientX - box.left) / box.width) * 100}% ${((e.clientY - box.top) / box.height) * 100}%`);
   };
-
-  const pane = (title: string, url: string | undefined, empty: string) => (
-    <figure>
-      <figcaption>{title}</figcaption>
-      <div className={`sheet ${zoom ? "zoomed" : ""}`} onPointerMove={pan} onClick={() => setZoom((z) => !z)}>
-        {url ? <img src={url} alt={`${title}, page ${page}`} style={{ transformOrigin: spot }} /> : <p>{empty}</p>}
-      </div>
-    </figure>
-  );
+  const shared = { page, zoom, spot, onMove: pan, onZoom: () => setZoom((z) => !z) };
 
   return (
     <section className="preview">
       <div className="panes">
-        {pane("Original", !needBefore ? before?.url : undefined, blocked ? "No preview" : paused ? "Compressing…" : failed || "Drawing page…")}
-        {pane(
-          "Compressed",
-          output && !needAfter ? after?.url : undefined,
-          job.kept ? "Same as the original" : output ? failed || "Drawing page…" : job.status === "working" ? "Compressing…" : "Compress to compare",
-        )}
+        <Pane title="Original" doc={before.doc} {...shared}
+          empty={job.status === "password" ? "No preview" : before.failed ? "This file cannot be previewed" : "Drawing page…"} />
+        <Pane title="Compressed" doc={after.doc} {...shared}
+          empty={
+            job.kept ? "Same as the original"
+              : output ? (after.failed ? "This file cannot be previewed" : "Drawing page…")
+              : job.status === "working" ? "Compressing…" : "Compress to compare"
+          } />
       </div>
       <div className="pager">
-        <button className="btn" disabled={page <= 1 || paused} onClick={() => setPage(page - 1)} aria-label="Previous page">‹</button>
-        <span>Page {page}{job.pages ? ` of ${job.pages}` : ""}</span>
-        <button className="btn" disabled={!job.pages || page >= job.pages || paused} onClick={() => setPage(page + 1)} aria-label="Next page">›</button>
+        <button className="btn" disabled={page <= 1} onClick={() => setPage(page - 1)} aria-label="Previous page">‹</button>
+        <span>Page {page}{pages ? ` of ${pages}` : ""}</span>
+        <button className="btn" disabled={!pages || page >= pages} onClick={() => setPage(page + 1)} aria-label="Next page">›</button>
         <small>Click a page to zoom</small>
       </div>
     </section>

@@ -5,7 +5,7 @@ Built with Next.js and [Ghostscript WebAssembly](https://github.com/okathira/gho
 
 ## Features
 - One-screen layout with light and dark themes
-- Choose how much smaller (10-90%) or a size limit in MB; the app tries settings until it meets the goal
+- Choose how much smaller (10-90%) or a size limit in MB; one quick try by default, or exact matching with several tries
 - Before and after view of any page, with zoom
 - Black and white option
 - Several files, compressed one by one; ZIP download

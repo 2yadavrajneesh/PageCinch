@@ -49,7 +49,7 @@ export function useQueue(settings: Settings, onStorageFull: () => void) {
     };
     const target = targetBytes(settings, job.file.size);
     patch(id, { status: "working", pass: 1, page: 0, total: 0, note: "" });
-    compress(job.file, target, { gray: settings.gray, password: job.password }, abort.signal, (pass, page, total) =>
+    compress(job.file, target, { exact: settings.exact, gray: settings.gray, password: job.password }, abort.signal, (pass, page, total) =>
       patch(id, { pass, page, total }),
     )
       .then((result) => {
@@ -68,7 +68,8 @@ export function useQueue(settings: Settings, onStorageFull: () => void) {
         const blob: Blob = kept ? job.file : result.blob;
         const notes = [
           kept && "This file cannot be made smaller, so your original is kept.",
-          !kept && blob.size > target && "Your goal is out of reach. This is the smallest result.",
+          !kept && blob.size > target &&
+            (settings.exact ? "Your goal is out of reach. This is the smallest result." : "One try missed the goal. Turn on exact matching to get closer."),
           !kept && result.damaged && "Problems in the original were repaired. Check the pages.",
           !kept && job.password && "The new file has no password.",
         ].filter(Boolean);
