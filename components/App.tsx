@@ -84,7 +84,6 @@ export function App() {
         <Logo />
         <span className="brand">PageCinch</span>
         <span className="private">Files stay on your device</span>
-        <a href="https://github.com/2yadavrajneesh/PageCinch" title="Powered by Ghostscript, free software under the AGPL">Source (AGPL)</a>
         <ThemeToggle />
       </header>
       <input ref={input} type="file" accept="application/pdf,.pdf" multiple hidden
