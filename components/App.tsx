@@ -2,27 +2,32 @@
 
 import JSZip from "jszip";
 import { useEffect, useRef, useState } from "react";
-import { outputName } from "@/lib/format";
-import type { Level, Settings } from "@/lib/types";
-import { JobRow } from "./JobRow";
+import { formatBytes, outputName } from "@/lib/format";
+import type { Settings } from "@/lib/types";
+import { Logo } from "./Logo";
+import { Stage } from "./Stage";
+import { ThemeToggle } from "./ThemeToggle";
 import { useQueue } from "./useQueue";
-
-const LEVELS: { id: Level; name: string; hint: string }[] = [
-  { id: "light", name: "Light", hint: "Sharp enough to print" },
-  { id: "balanced", name: "Balanced", hint: "Good for reading and email" },
-  { id: "strong", name: "Strong", hint: "Smaller, softer images" },
-  { id: "extreme", name: "Tightest", hint: "Smallest, visibly blurry" },
-];
 
 export function App() {
   const [settings, setSettings] = useState<Settings>({ level: "balanced", useTarget: false, targetMB: "20", gray: false });
-  const { jobs, running, add, remove, cancel, start, unlock, clear } = useQueue(settings);
+  const [selected, setSelected] = useState<string | null>(null);
+  const { jobs, running, add, remove, cancel, start, unlock, clear } = useQueue(settings, selected);
   const [over, setOver] = useState(false);
   const [message, setMessage] = useState("");
   const [zipping, setZipping] = useState(false);
   const input = useRef<HTMLInputElement>(null);
 
-  const take = (files: FileList) => setMessage(add(files) < files.length ? "Only PDF files can be added." : "");
+  const current = jobs.find((j) => j.id === selected) ?? jobs[0];
+  const done = jobs.filter((j) => j.status === "done" && j.blob);
+  const set = (change: Partial<Settings>) => setSettings((s) => ({ ...s, ...change }));
+  const pick = () => input.current?.click();
+
+  const take = (files: FileList) => {
+    const added = add(files);
+    setMessage(added.length < files.length ? "Only PDF files can be added." : "");
+    if (added[0]) setSelected(added[0].id);
+  };
   const takeRef = useRef(take);
   takeRef.current = take;
 
@@ -49,9 +54,6 @@ export function App() {
     };
   }, []);
 
-  const done = jobs.filter((j) => j.status === "done" && j.blob);
-  const set = (change: Partial<Settings>) => setSettings((s) => ({ ...s, ...change }));
-
   async function downloadZip() {
     setZipping(true);
     try {
@@ -77,80 +79,80 @@ export function App() {
   }
 
   return (
-    <>
+    <div className={`shell ${jobs.length ? "" : "empty"} ${over ? "over" : ""}`}>
       <header>
-        <div className="wrap">
-          <p className="brand">PageCinch</p>
-          <h1>Pull heavy PDFs <span>tight.</span></h1>
-          <p className="lede">200 MB and beyond, compressed on your own device. Nothing is uploaded.</p>
-        </div>
+        <Logo />
+        <span className="brand">PageCinch</span>
+        <span className="private">Files stay on your device</span>
+        <a href="https://github.com/2yadavrajneesh/PageCinch" title="Powered by Ghostscript, free software under the AGPL">Source (AGPL)</a>
+        <ThemeToggle />
       </header>
+      <input ref={input} type="file" accept="application/pdf,.pdf" multiple hidden
+        onChange={(e) => { if (e.target.files) take(e.target.files); e.target.value = ""; }} />
 
-      <main className="wrap">
-        <button className={`drop ${over ? "over" : ""} ${jobs.length ? "small" : ""}`} onClick={() => input.current?.click()}>
-          <strong>{jobs.length ? "Add more PDFs" : "Drop your PDFs here"}</strong>
-          <span>or click to choose</span>
-        </button>
-        <input ref={input} type="file" accept="application/pdf,.pdf" multiple hidden
-          onChange={(e) => { if (e.target.files) take(e.target.files); e.target.value = ""; }} />
-        {message && <p className="note" role="alert">{message}</p>}
-
-        <fieldset disabled={running}>
-          <legend>How tight?</legend>
-          <div className={`levels ${settings.useTarget ? "off" : ""}`}>
-            {LEVELS.map((l, i) => (
-              <label key={l.id} style={{ ["--squeeze" as string]: 100 - i * 9 + "%" }}>
-                <input type="radio" name="level" checked={settings.level === l.id} disabled={settings.useTarget}
-                  onChange={() => set({ level: l.id })} />
-                <b>{l.name}</b>
-                <small>{l.hint}</small>
-              </label>
-            ))}
-          </div>
-          <div className="options">
-            <label>
-              <input type="checkbox" checked={settings.useTarget} onChange={(e) => set({ useTarget: e.target.checked })} />
-              Fit under
-              <input type="number" min="0.1" step="any" value={settings.targetMB} disabled={!settings.useTarget}
-                onChange={(e) => set({ targetMB: e.target.value })} aria-label="Target size in MB" />
-              MB
-            </label>
-            <label>
-              <input type="checkbox" checked={settings.gray} onChange={(e) => set({ gray: e.target.checked })} />
-              Black and white
-            </label>
-          </div>
-        </fieldset>
-
-        {jobs.length > 0 && (
-          <>
-            <ul className="jobs">
+      {!current ? (
+        <main className="welcome">
+          <button className="drop" onClick={pick}>
+            <Logo size={64} />
+            <strong>Drop PDFs here</strong>
+            <span>or click to choose. 200 MB and larger is fine on a computer with enough memory.</span>
+          </button>
+          {message && <p className="note bad" role="alert">{message}</p>}
+        </main>
+      ) : (
+        <>
+          <aside aria-label="Files">
+            <button className="btn add" onClick={pick}>+ Add PDFs</button>
+            <ul>
               {jobs.map((j) => (
-                <JobRow key={j.id} job={j} onRemove={() => remove(j.id)} onUnlock={(p) => unlock(j.id, p)} />
+                <li key={j.id} className={j.id === current.id ? "on" : ""}>
+                  <button className="file" onClick={() => setSelected(j.id)}>
+                    <b>{j.file.name}</b>
+                    <small>
+                      {j.status === "done" && j.blob ? `${formatBytes(j.file.size)} → ${formatBytes(j.blob.size)}` : formatBytes(j.file.size)}
+                      {j.status === "working" && " · working"}
+                      {j.status === "password" && " · locked"}
+                      {j.status === "error" && " · failed"}
+                    </small>
+                  </button>
+                  <button className="icon" onClick={() => remove(j.id)} aria-label={`Remove ${j.file.name}`}>✕</button>
+                </li>
               ))}
             </ul>
-            <div className="bar">
-              {running ? (
-                <button className="main stop" onClick={cancel}>Cancel</button>
-              ) : (
-                <button className="main" onClick={start}>
-                  {jobs.some((j) => j.status === "waiting") ? "Cinch it" : "Cinch again"}
-                </button>
-              )}
-              {done.length > 1 && <button onClick={downloadZip} disabled={zipping}>{zipping ? "Zipping…" : "Download ZIP"}</button>}
-              <button onClick={clear}>Clear all</button>
-            </div>
-          </>
-        )}
-      </main>
+          </aside>
 
-      <footer className="wrap">
-        <p>Very large files need a computer with plenty of memory. Compressing a digitally signed PDF voids its signature.</p>
-        <p>
-          Powered by Ghostscript. Free software under the AGPL.{" "}
-          <a href="https://github.com/2yadavrajneesh/PageCinch">Source code</a>
-        </p>
-      </footer>
-    </>
+          <main>
+            {message && <p className="note bad" role="alert">{message}</p>}
+            <Stage key={current.id} job={current} settings={settings} running={running}
+              onLevel={(level) => set({ level })} onUnlock={(p) => unlock(current.id, p)} />
+          </main>
+
+          <footer>
+            <label>
+              <input type="checkbox" checked={settings.useTarget} disabled={running} onChange={(e) => set({ useTarget: e.target.checked })} />
+              Fit under
+            </label>
+            <span>
+              <input type="number" min="0.1" step="any" value={settings.targetMB} disabled={!settings.useTarget || running}
+                onChange={(e) => set({ targetMB: e.target.value })} aria-label="Target size in MB" /> MB
+            </span>
+            <label>
+              <input type="checkbox" checked={settings.gray} disabled={running} onChange={(e) => set({ gray: e.target.checked })} />
+              Black and white
+            </label>
+            <span className="gap" />
+            <button className="btn" onClick={clear}>Clear all</button>
+            {done.length > 1 && <button className="btn" onClick={downloadZip} disabled={zipping}>{zipping ? "Zipping…" : "Download ZIP"}</button>}
+            {running ? (
+              <button className="btn go stop" onClick={cancel}>Cancel</button>
+            ) : (
+              <button className="btn primary go" onClick={start} disabled={!jobs.some((j) => j.status === "waiting" || j.status === "done")}>
+                {jobs.some((j) => j.status === "waiting") ? (jobs.length > 1 ? "Compress all" : "Compress") : "Compress again"}
+              </button>
+            )}
+          </footer>
+        </>
+      )}
+    </div>
   );
 }

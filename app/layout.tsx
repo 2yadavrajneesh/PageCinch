@@ -1,16 +1,28 @@
 import type { Metadata, Viewport } from "next";
-import "@fontsource-variable/archivo/wdth.css";
+import "@fontsource-variable/bricolage-grotesque/wdth.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
   title: "PageCinch: compress large PDFs",
   description: "Compress large PDF files in your browser. Nothing is uploaded.",
 };
-export const viewport: Viewport = { themeColor: "#2b2d8f" };
+export const viewport: Viewport = {
+  colorScheme: "light dark",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f6fafa" },
+    { media: "(prefers-color-scheme: dark)", color: "#121a1b" },
+  ],
+};
+
+// Runs before first paint so the theme never flashes. Saved choice wins; otherwise follow the OS.
+const themeScript = `try{var t=localStorage.getItem("pagecinch.theme");var d=t?t==="dark":window.matchMedia("(prefers-color-scheme: dark)").matches;document.documentElement.classList.toggle("dark",d)}catch(e){}`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+      </head>
       <body>{children}</body>
     </html>
   );

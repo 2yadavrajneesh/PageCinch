@@ -4,7 +4,9 @@ Compress large PDFs (200 MB and beyond) in the browser. Files are never uploaded
 Built with Next.js and [Ghostscript WebAssembly](https://github.com/okathira/ghostpdl-wasm).
 
 ## Features
+- One-screen layout with light and dark themes
 - Four compression levels, or "fit under N MB"
+- Estimated output size for each level, measured from sample pages before you compress
 - Black and white option
 - Several files at once, processed one by one; ZIP download
 - Page-by-page progress and cancel
