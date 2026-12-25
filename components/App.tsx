@@ -4,6 +4,7 @@ import JSZip from "jszip";
 import { useEffect, useRef, useState } from "react";
 import { formatBytes, outputName } from "@/lib/format";
 import { About } from "./About";
+import { Confirm, type Question } from "./Confirm";
 import type { Settings } from "@/lib/types";
 import { Logo } from "./Logo";
 import { Panel } from "./Panel";
@@ -20,6 +21,7 @@ export function App() {
   );
   const [over, setOver] = useState(false);
   const [zipping, setZipping] = useState(false);
+  const [question, setQuestion] = useState<Question | null>(null);
   const input = useRef<HTMLInputElement>(null);
 
   const current = jobs.find((j) => j.id === selected) ?? jobs[0];
@@ -48,6 +50,21 @@ export function App() {
     }
   }, [settings]);
   const pick = () => input.current?.click();
+
+  const askRemove = (id: string, name: string) =>
+    setQuestion({
+      title: "Remove this file?",
+      text: `“${name}” and its compressed copy will be removed from this app. The file on your computer is not touched.`,
+      action: "Remove",
+      run: () => remove(id),
+    });
+  const askClear = () =>
+    setQuestion({
+      title: "Clear all files?",
+      text: `${jobs.length === 1 ? "1 file" : `All ${jobs.length} files`} and any compressed copies will be removed from this app. Files on your computer are not touched.`,
+      action: "Clear all",
+      run: clear,
+    });
 
   const take = (files: FileList) => {
     const added = add(files);
@@ -143,13 +160,13 @@ export function App() {
                       {j.status === "error" && " · failed"}
                     </small>
                   </button>
-                  <button className="icon" onClick={() => remove(j.id)} aria-label={`Remove ${j.file.name}`}>✕</button>
+                  <button className="icon" onClick={() => askRemove(j.id, j.file.name)} aria-label={`Remove ${j.file.name}`}>✕</button>
                 </li>
               ))}
             </ul>
             <div className="side">
               {done.length > 1 && <button className="btn" onClick={downloadZip} disabled={zipping}>{zipping ? "Zipping…" : "Download ZIP"}</button>}
-              <button className="btn" onClick={clear}>Clear all</button>
+              <button className="btn" onClick={askClear}>Clear all</button>
               <small>Kept in this browser for 24 hours.</small>
             </div>
           </aside>
@@ -169,6 +186,8 @@ export function App() {
           </main>
         </>
       )}
+
+      <Confirm question={question} onClose={() => setQuestion(null)} />
     </div>
   );
 }

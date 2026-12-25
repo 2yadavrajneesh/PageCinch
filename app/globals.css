@@ -63,6 +63,13 @@ small { color: var(--muted-foreground); font-size: .83rem; }
 .btn { display: inline-flex; align-items: center; justify-content: center; height: 38px; padding: 0 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); color: var(--foreground); font-weight: 600; text-decoration: none; white-space: nowrap; }
 .btn.primary { background: var(--primary); border-color: var(--primary); color: var(--primary-foreground); }
 .btn.stop { color: var(--destructive); border-color: var(--destructive); }
+.btn.danger { background: var(--destructive); border-color: var(--destructive); color: var(--background); }
+.confirm { margin: auto; width: min(380px, 100% - 32px); padding: 0; border: 1px solid var(--border); border-radius: calc(var(--radius) + 4px); background: var(--card); color: var(--foreground); box-shadow: 0 12px 32px #0003; }
+.confirm::backdrop { background: #0007; }
+.confirm > div { padding: 20px; }
+.confirm h2 { font-size: 1.1rem; margin-bottom: 8px; }
+.confirm p { color: var(--muted-foreground); line-height: 1.5; overflow-wrap: anywhere; }
+.confirm .confirm-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
 .icon { flex: none; width: 34px; height: 34px; border-radius: var(--radius); color: var(--muted-foreground); }
 .icon:hover { background: var(--accent); }
 
@@ -133,7 +140,7 @@ progress { width: 100%; accent-color: var(--primary); }
   .shell:not(.empty) { grid-template: "head" auto "files" auto "stage" minmax(0, 1fr) "panel" auto / minmax(0, 1fr); }
   aside { flex-direction: row; align-items: center; padding: 6px 8px; border-right: 0; border-bottom: 1px solid var(--border); }
   aside ul { display: flex; min-width: 0; }
-  aside li { flex: none; width: 180px; }
+  aside li { flex: none; width: min(180px, 100%); }
   .side { display: flex; }
   .side small { display: none; }
   main { padding: 8px 10px; gap: 6px; }
