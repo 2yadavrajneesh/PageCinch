@@ -147,6 +147,7 @@ progress { width: 100%; accent-color: var(--primary); }
   .btn { height: 44px; }
 
   aside { flex-direction: row; align-items: center; gap: 8px; padding: 8px 12px; border-right: 0; border-bottom: 1px solid var(--border); }
+  aside .btn, aside li { height: 52px; }
   .add { padding: 0 12px; }
   aside ul { display: flex; min-width: 0; overflow-y: hidden; }
   aside li { flex: none; width: 100%; }
@@ -201,6 +202,7 @@ progress { width: 100%; accent-color: var(--primary); }
   header { padding-block: 3px; }
   header .btn { height: 34px; }
   aside { padding-block: 4px; }
+  aside .btn, aside li { height: 48px; }
   .panel { max-height: none; border-radius: 0; border-top: 0; border-left: 1px solid var(--border); box-shadow: none; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
