@@ -3,6 +3,7 @@ node_modules/
 out/
 public/engine/
 public/pdfjs/
+public/precache.json
 *.tsbuildinfo
 .env*
 .vercel

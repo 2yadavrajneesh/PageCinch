@@ -16,6 +16,11 @@ export function About() {
         </p>
         <h2>Good to know</h2>
         <p>Very large files need a lot of memory. Compressing a digitally signed PDF voids its signature.</p>
+        <h2>Install the app</h2>
+        <p>
+          Use the Install button, or your browser’s menu. On iPhone and iPad, tap Share, then Add to Home Screen. Open
+          the installed app once while online so it can work offline.
+        </p>
       </div>
     </>
   );

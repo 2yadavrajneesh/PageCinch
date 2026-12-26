@@ -4,6 +4,7 @@ import JSZip from "jszip";
 import { useEffect, useRef, useState } from "react";
 import { formatBytes, outputName } from "@/lib/format";
 import { About } from "./About";
+import { Install } from "./Install";
 import { Confirm, type Question } from "./Confirm";
 import { DEFAULTS, type Settings } from "@/lib/types";
 import { Logo } from "./Logo";
@@ -127,6 +128,7 @@ export function App() {
         <Logo />
         <span className="brand">PageCinch</span>
         <span className="gap" />
+        <Install />
         <About />
         <ThemeToggle />
       </header>

@@ -102,6 +102,7 @@ figcaption { font-weight: 650; }
 .sheet.zoomed canvas { transform: scale(3); }
 .sheet p { position: absolute; inset: 0; display: grid; place-items: center; padding: 8px; text-align: center; color: var(--muted-foreground); }
 .pager { display: flex; align-items: center; justify-content: center; gap: 10px; font-variant-numeric: tabular-nums; }
+.btn.install { display: inline-flex; align-items: center; gap: 6px; }
 .pager .btn { height: 32px; }
 .pager form { display: flex; align-items: center; gap: 6px; }
 .pager input { height: 32px; padding: 0 4px; text-align: center; font-size: 16px; border: 1px solid var(--input); border-radius: var(--radius); background: var(--card); }

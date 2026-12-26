@@ -12,6 +12,8 @@ Built with Next.js and [Ghostscript WebAssembly](https://github.com/okathira/gho
 - Files and results stay in the browser for 24 hours, so a refresh does not lose them (passwords are never stored)
 - Password-protected PDFs (the output has no password)
 
+- Installs as an app (Install button or Add to Home Screen) and works offline after its first online open.
+
 ## Run
 ```bash
 npm install
