@@ -13,6 +13,8 @@ export type Job = {
   page?: number;
   total?: number;
   loading?: boolean; // the engine is being fetched for the first time
+  sampling?: boolean; // trying a few pages to choose the setting
+  detail?: string; // the engine's own words about a failure
   progress?: number; // 0 to 1, across all tries
   secondsLeft?: number;
   blob?: Blob;

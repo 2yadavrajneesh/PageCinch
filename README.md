@@ -14,6 +14,8 @@ Built with Next.js and [Ghostscript WebAssembly](https://github.com/okathira/gho
 
 - Installs as an app (Install button or Add to Home Screen) and works offline after its first online open.
 
+- One-tap size presets, a Share button where the browser allows it, and sampling of a few pages to choose the setting.
+
 ## Run
 ```bash
 npm install

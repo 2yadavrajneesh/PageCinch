@@ -1,4 +1,5 @@
 import { runTask, type Result } from "./engine";
+import { samplePages } from "./sample";
 
 type Step = { dpi: number; q: number };
 
@@ -17,7 +18,7 @@ const STEPS: Step[] = [
   { dpi: 50, q: 2 },
 ];
 
-// For one-try mode: the step that usually lands near each percentage. Real files vary.
+// For files too short to sample: the step that usually lands near each percentage.
 const QUICK: [percent: number, step: number][] = [[30, 3], [60, 4], [80, 5], [87, 6], [92, 7], [100, 8]];
 
 type Found = { blob: Blob; pages: number; damaged: boolean; step: Step };
@@ -25,7 +26,67 @@ type Failure = Extract<Result, { type: "error" }>;
 export type Outcome = ({ type: "done" } & Omit<Found, "step">) | { type: "password" } | Failure;
 
 /**
- * One try uses the usual step for the goal. Exact mode finds the gentlest step whose result
+ * Cuts a few pages into a small file and compresses that, to predict the size of the whole result.
+ * Returns nothing when the file is short, or the pages picked do not stand for the rest.
+ */
+async function sampler(file: Blob, { gray, password }: { gray: boolean; password?: string }, signal: AbortSignal, onSampling: () => void) {
+  const pages = await samplePages(file, password).catch(() => undefined);
+  if (!pages) return;
+  onSampling();
+  const cut = await runTask({ file, step: STEPS[0], gray: false, password, pages: pages.list }, signal, onSampling);
+  const sample = cut.type === "done" ? cut.blob! : undefined;
+  // Sampled pages that are far lighter than average say nothing about the heavy ones.
+  if (!sample || (sample.size * pages.total) / pages.count < file.size * 0.3) return;
+
+  const seen = new Map<string, number | undefined>();
+  return async (step: Step) => {
+    const key = `${step.dpi} ${step.q}`;
+    if (!seen.has(key)) {
+      const r = await runTask({ file: sample, step, gray }, signal, onSampling);
+      seen.set(key, r.type === "done" ? (file.size * r.blob!.size) / sample.size : undefined);
+    }
+    return seen.get(key);
+  };
+}
+
+type Predict = (step: Step) => Promise<number | undefined>;
+
+/** A setting halfway between two others. */
+const between = (a: Step, b: Step): Step => ({
+  dpi: Math.round(Math.sqrt(a.dpi * b.dpi)),
+  q: Number(Math.sqrt(a.q * b.q).toFixed(3)),
+});
+
+/**
+ * The gentlest setting predicted to fit, starting the search from the usual step for the goal.
+ * Returns it with the steps to fall back on, gentlest first, if the whole file comes out bigger.
+ */
+async function choose(predict: Predict, target: number, guess: number) {
+  const limit = target * 0.95; // a little room for error
+  const fits = async (step: Step) => {
+    const bytes = await predict(step);
+    return bytes !== undefined && bytes <= limit;
+  };
+  const last = STEPS.length - 1;
+  let i = Math.max(guess, 1);
+  if (await fits(STEPS[i])) while (i > 1 && (await fits(STEPS[i - 1]))) i--;
+  else while (i < last && !(await fits(STEPS[++i])));
+
+  // Where one step overshoots by a lot, try settings between it and the gentler one.
+  let step = STEPS[i];
+  if (i > 1 && (await fits(step))) {
+    let tooBig = STEPS[i - 1];
+    for (let n = 0; n < 2 && (await predict(step))! < target * 0.8; n++) {
+      const mid = between(tooBig, step);
+      if (await fits(mid)) step = mid;
+      else tooBig = mid;
+    }
+  }
+  return { step, predicted: await predict(step), fallbacks: STEPS.slice(step === STEPS[i] ? i + 1 : i) };
+}
+
+/**
+ * One try picks its step from a sample of pages. Exact mode finds the gentlest step whose result
  * is small enough, by halving the range.
  * A step that runs out of memory is skipped: stronger steps need less.
  */
@@ -36,6 +97,7 @@ export async function compress(
   signal: AbortSignal,
   // left: how many tries are expected from here, counting this one
   onProgress: (attempt: number, page: number, total: number, left: number) => void,
+  onSampling: () => void,
 ): Promise<Outcome> {
   let attempt = 0;
   let best: Found | undefined; // gentlest result that meets the target
@@ -61,8 +123,24 @@ export async function compress(
   if (!exact) {
     const percent = (1 - target / file.size) * 100;
     let step = (QUICK.find(([limit]) => percent <= limit) ?? QUICK[QUICK.length - 1])[1];
+    const predict = percent > 0 ? await sampler(file, options, signal, onSampling) : undefined;
+    const chosen = predict && (await choose(predict, target, step));
+    if (chosen) {
+      // The loop below moves on from here through the stronger steps if this one fails.
+      step = STEPS.length - chosen.fallbacks.length - 1;
+    }
     // Another try only if this one ran out of memory or did not make the file any smaller.
-    while ((await run(STEPS[step])) !== null && !((smallest as Found | undefined)?.blob.size! < file.size) && ++step < STEPS.length);
+    let next: Step | undefined = chosen?.step ?? STEPS[step];
+    while (next && (await run(next)) !== null && !((smallest as Found | undefined)?.blob.size! < file.size)) next = STEPS[++step];
+
+    // Missed after all: correct the prediction by what really came out, and try once more.
+    const first = smallest as Found | undefined;
+    if (predict && chosen?.predicted && first?.step === chosen.step && first.blob.size > target && chosen.fallbacks.length) {
+      const off = first.blob.size / chosen.predicted;
+      let retry = 0;
+      while (retry < chosen.fallbacks.length - 1 && ((await predict(chosen.fallbacks[retry])) ?? 0) * off > target) retry++;
+      await run(chosen.fallbacks[retry]);
+    }
     if (!smallest) return failure ?? { type: "password" };
     const { blob, pages, damaged } = smallest as Found;
     return { type: "done", blob, pages, damaged };

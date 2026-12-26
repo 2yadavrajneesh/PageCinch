@@ -3,6 +3,14 @@
 import { useState } from "react";
 import { formatBytes, formatTimeLeft, outputName } from "@/lib/format";
 import { DEFAULTS, targetBytes, type Job, type Settings } from "@/lib/types";
+import { Share } from "./Share";
+
+// Aimed a little under each limit, since sites count a megabyte differently.
+const PRESETS = [
+  { label: "Email 25 MB", mb: "24" },
+  { label: "Form 2 MB", mb: "1.9" },
+  { label: "Form 500 KB", mb: "0.47" },
+];
 
 type Props = {
   job: Job;
@@ -27,10 +35,10 @@ export function Panel({ job, settings, onSettings, running, others, onStart, onC
     <div className={`panel ${open ? "open" : ""}`}>
       <div className="controls">
         <div className="quick">
-          {!open && (settings.goal === "percent" ? (
+          {!open && (settings.goal === "percent" || PRESETS.some((p) => p.mb === settings.targetMB) ? (
             [25, 50, 75].map((p) => (
-              <button key={p} className="btn" disabled={running} aria-pressed={settings.percent === p}
-                onClick={() => onSettings({ percent: p })}>{p}%</button>
+              <button key={p} className="btn" disabled={running} aria-pressed={settings.goal === "percent" && settings.percent === p}
+                onClick={() => onSettings({ goal: "percent", percent: p })}>{p}%</button>
             ))
           ) : (
             <button className="btn summary" onClick={() => setOpen(true)}>Under {settings.targetMB || "?"} MB</button>
@@ -46,6 +54,12 @@ export function Panel({ job, settings, onSettings, running, others, onStart, onC
               </svg>
             </button>
           )}
+        </div>
+        <div className="presets" role="group" aria-label="Size presets">
+          {PRESETS.map(({ label, mb }) => (
+            <button key={mb} className="btn" disabled={running} aria-pressed={settings.goal === "size" && settings.targetMB === mb}
+              onClick={() => onSettings({ goal: "size", targetMB: mb })}>{label}</button>
+          ))}
         </div>
         <fieldset disabled={running}>
           <div className="switch" role="group" aria-label="Set the goal by">
@@ -73,7 +87,9 @@ export function Panel({ job, settings, onSettings, running, others, onStart, onC
           )}
 
           <p className="goal">
-            <span className="wide">Goal: </span>{formatBytes(target)} or less<span className="wide">, from {formatBytes(job.file.size)}</span>
+            {target >= job.file.size ? `Already under ${formatBytes(target)}` : (
+              <><span className="wide">Goal: </span>{formatBytes(target)} or less<span className="wide">, from {formatBytes(job.file.size)}</span></>
+            )}
           </p>
           <label className="check">
             <input type="checkbox" checked={settings.gray} onChange={(e) => onSettings({ gray: e.target.checked })} />
@@ -100,14 +116,21 @@ export function Panel({ job, settings, onSettings, running, others, onStart, onC
           <div role="status">
             <p>
               {job.loading ? "Loading engine… (first use only)"
+                : job.sampling ? "Checking a few pages to pick the setting…"
                 : !job.total ? "Opening…"
-                : `${settings.exact ? `Try ${job.pass}: ` : ""}${job.page! < job.total ? `Page ${job.page} of ${job.total}` : "Finishing…"}`}
+                : `${settings.exact ? `Try ${job.pass}: ` : job.pass! > 1 ? "Second try: " : ""}${job.page! < job.total ? `Page ${job.page} of ${job.total}` : "Finishing…"}`}
             </p>
             <progress aria-label="Compression progress" max={1} value={job.progress || undefined} />
             <small>{job.secondsLeft !== undefined ? formatTimeLeft(job.secondsLeft) : job.total ? "Estimating time left…" : "\u00a0"}</small>
           </div>
         )}
         {job.note && <p className={`note ${job.status === "done" ? "" : "bad"}`}>{job.note}</p>}
+        {job.status === "error" && job.detail && (
+          <details className="detail">
+            <summary>Technical details</summary>
+            <p>{job.detail}</p>
+          </details>
+        )}
 
         {job.status === "password" && (
           <form className="unlock" onSubmit={(e) => { e.preventDefault(); onUnlock(password); }}>
@@ -121,10 +144,13 @@ export function Panel({ job, settings, onSettings, running, others, onStart, onC
         ) : (
           <>
             {done && (
-              <a className="btn primary" href={job.url} download={job.kept ? job.file.name : outputName(job.file.name)}>Download</a>
+              <>
+                <a className="btn primary" href={job.url} download={job.kept ? job.file.name : outputName(job.file.name)}>Download</a>
+                <Share key={job.url} blob={job.blob!} name={job.kept ? job.file.name : outputName(job.file.name)} />
+              </>
             )}
             <button className={`btn ${done ? "" : "primary"}`} disabled={!usable} onClick={() => { setOpen(false); onStart(false); }}>
-              {done ? "Compress again" : "Compress"}
+              {done ? "Compress again" : job.status === "error" ? "Try again" : "Compress"}
             </button>
             {others > 0 && <button className="btn" disabled={target <= 0} onClick={() => { setOpen(false); onStart(true); }}>Compress all</button>}
           </>

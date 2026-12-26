@@ -104,6 +104,11 @@ figcaption { font-weight: 650; }
 .pager { display: flex; align-items: center; justify-content: center; gap: 10px; font-variant-numeric: tabular-nums; }
 .btn.install { display: inline-flex; align-items: center; gap: 6px; }
 .pager .btn { height: 32px; }
+.presets { display: flex; gap: 6px; margin-bottom: 10px; }
+.presets .btn { flex: 1; min-width: 0; padding: 0 4px; font-size: 0.8rem; white-space: nowrap; }
+.presets .btn[aria-pressed=true] { background: var(--accent); border-color: var(--primary); color: var(--accent-foreground); }
+.detail { font-size: 0.8rem; color: var(--muted-foreground); overflow-wrap: anywhere; }
+.detail summary { cursor: pointer; }
 .pager form { display: flex; align-items: center; gap: 6px; }
 .pager input { height: 32px; padding: 0 4px; text-align: center; font-size: 16px; border: 1px solid var(--input); border-radius: var(--radius); background: var(--card); }
 
@@ -180,6 +185,9 @@ progress { width: 100%; accent-color: var(--primary); }
   .quick .btn[aria-pressed=true] { background: var(--accent); border-color: var(--primary); color: var(--accent-foreground); }
   .panel:not(.open) fieldset { display: none; }
   .panel.open fieldset { margin-top: 8px; }
+  .presets { margin: 6px 0 0; }
+  .presets .btn { height: 36px; }
+  .outcome > .detail { flex-basis: 100%; }
   fieldset { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
   .switch { grid-column: 1 / -1; }
   .switch button { height: 34px; }

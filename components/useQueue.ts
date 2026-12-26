@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { compress } from "@/lib/compress";
+import { explain } from "@/lib/errors";
 import { progressTracker } from "@/lib/progress";
 import { forget, restore, save } from "@/lib/store";
 import { targetBytes, type Job, type Settings } from "@/lib/types";
@@ -51,30 +52,29 @@ export function useQueue(settings: Settings, onStorageFull: () => void) {
       next();
     };
     const target = targetBytes(settings, job.file.size);
-    patch(id, { status: "working", pass: 1, page: 0, total: 0, progress: 0, secondsLeft: undefined, loading: !engineLoaded, note: "" });
-    const track = progressTracker();
+    patch(id, { status: "working", pass: 1, page: 0, total: 0, progress: 0, secondsLeft: undefined, loading: !engineLoaded, sampling: false, note: "", detail: undefined });
+    let track = progressTracker();
+    let tried = 1;
     compress(job.file, target, { exact: settings.exact, gray: settings.gray, password: job.password }, abort.signal, (pass, page, total, left) => {
       engineLoaded = true;
-      patch(id, { pass, page, total, loading: false, ...track(pass, page, total, left) });
+      // Without exact matching a second try is a fresh run, so the bar starts again.
+      if (pass !== tried && !settings.exact) track = progressTracker();
+      tried = pass;
+      patch(id, { pass, page, total, loading: false, sampling: false, ...track(pass, page, total, left) });
+    }, () => {
+      engineLoaded = true;
+      patch(id, { loading: false, sampling: true });
     })
       .then((result) => {
         if (result.type === "password")
           return finish({ status: "password", note: job.password ? "That password did not work." : "This PDF is locked." });
-        if (result.type === "error")
-          return finish({
-            status: "error",
-            note: `${
-              result.memory
-                ? "This file needs more memory than the browser allows."
-                : "This PDF could not be compressed."
-            } Details: ${result.detail}`,
-          });
+        if (result.type === "error") return finish({ status: "error", note: explain(result), detail: result.detail });
         const kept = result.blob.size >= job.file.size;
         const blob: Blob = kept ? job.file : result.blob;
         const notes = [
           kept && "This file cannot be made smaller, so your original is kept.",
           !kept && blob.size > target &&
-            (settings.exact ? "Your goal is out of reach. This is the smallest result." : "One try missed the goal. Turn on exact matching to get closer."),
+            (settings.exact ? "Your goal is out of reach. This is the smallest result." : "This missed the goal. Turn on exact matching to get closer."),
           !kept && result.damaged && "Problems in the original were repaired. Check the pages.",
           !kept && job.password && "The new file has no password.",
         ].filter(Boolean);
@@ -83,13 +83,16 @@ export function useQueue(settings: Settings, onStorageFull: () => void) {
         if (!job.password) keep({ ...job, ...change });
         finish({ ...change, url: URL.createObjectURL(blob) });
       })
-      .catch(() => {
+      .catch((error) => {
         // Cancelled: whoever cancelled has already updated the list.
+        if (abort.signal.aborted) return;
+        const detail = String(error?.message ?? error);
+        finish({ status: "error", note: explain({ memory: /memory|allocation/i.test(detail), detail }), detail });
       });
   }, [running, jobs, settings, patch]);
 
   const release = (job: Job) => job.url && URL.revokeObjectURL(job.url);
-  const fresh: Partial<Job> = { status: "waiting", blob: undefined, url: undefined, kept: false, note: "" };
+  const fresh: Partial<Job> = { status: "waiting", blob: undefined, url: undefined, kept: false, note: "", detail: undefined };
 
   const add = (files: Iterable<File>) => {
     const added: Job[] = Array.from(files)

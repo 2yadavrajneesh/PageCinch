@@ -27,7 +27,7 @@ function jpeg(q) {
   return `<< ${keys.map((k) => `/${k} ${dict}`).join(" ")} >> setdistillerparams`;
 }
 
-async function compress({ file, step: { dpi, q }, gray, password }) {
+async function compress({ file, step: { dpi, q }, gray, password, pages }) {
   let total = 0;
   let done = 0;
   let locked = false;
@@ -47,6 +47,7 @@ async function compress({ file, step: { dpi, q }, gray, password }) {
   }
   if (q) args.push("-dPassThroughJPEGImages=false", "-dPassThroughJPXImages=false");
   if (gray) args.push("-sColorConversionStrategy=Gray", "-dProcessColorModel=/DeviceGray");
+  if (pages) args.push(`-sPageList=${pages}`); // a sample, to choose the setting
   args.push(...secret(password), "-sOutputFile=/out.pdf");
   if (q) args.push("-c", jpeg(q), "-f");
   args.push("/in.pdf");
@@ -59,7 +60,7 @@ async function compress({ file, step: { dpi, q }, gray, password }) {
     throw err;
   }
   if (locked) return { type: "password" };
-  if (code !== 0 || total === 0) throw new Error(`exit code ${code}`);
+  if (code !== 0 || (total === 0 && !pages)) throw new Error(`exit code ${code}`);
   return { type: "done", blob: new Blob([gs.FS.readFile("/out.pdf")], { type: "application/pdf" }), pages: total, damaged };
 }
 
