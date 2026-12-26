@@ -138,8 +138,8 @@ export function App() {
           {ready && (
             <button className="drop" onClick={pick}>
               <Logo size={64} />
-              <strong><span className="wide">Drop PDFs here</span><span className="narrow">Choose PDFs</span></strong>
-              <span><span className="wide">or click to choose. </span>200 MB and larger is fine on a computer with enough memory.</span>
+              <strong><span className="wide">Drop your PDFs here</span><span className="narrow">Add your PDFs</span></strong>
+              <span><span className="wide">Or click to choose.</span><span className="narrow">Tap to choose files.</span> They stay on your device and are never uploaded.</span>
             </button>
           )}
           {message && <p className="note bad" role="alert">{message}</p>}
