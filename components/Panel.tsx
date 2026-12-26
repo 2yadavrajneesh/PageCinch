@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { formatBytes, outputName } from "@/lib/format";
+import { formatBytes, formatTimeLeft, outputName } from "@/lib/format";
 import { DEFAULTS, targetBytes, type Job, type Settings } from "@/lib/types";
 
 type Props = {
@@ -98,8 +98,13 @@ export function Panel({ job, settings, onSettings, running, others, onStart, onC
         )}
         {job.status === "working" && (
           <div role="status">
-            <p>{settings.exact ? `Try ${job.pass}: ` : ""}{job.total ? `Page ${job.page} of ${job.total}` : "Opening…"}</p>
-            <progress max={job.total || 1} value={job.total ? job.page : undefined} />
+            <p>
+              {job.loading ? "Loading engine… (first use only)"
+                : !job.total ? "Opening…"
+                : `${settings.exact ? `Try ${job.pass}: ` : ""}${job.page! < job.total ? `Page ${job.page} of ${job.total}` : "Finishing…"}`}
+            </p>
+            <progress aria-label="Compression progress" max={1} value={job.progress || undefined} />
+            <small>{job.secondsLeft !== undefined ? formatTimeLeft(job.secondsLeft) : job.total ? "Estimating time left…" : "\u00a0"}</small>
           </div>
         )}
         {job.note && <p className={`note ${job.status === "done" ? "" : "bad"}`}>{job.note}</p>}
@@ -118,10 +123,10 @@ export function Panel({ job, settings, onSettings, running, others, onStart, onC
             {done && (
               <a className="btn primary" href={job.url} download={job.kept ? job.file.name : outputName(job.file.name)}>Download</a>
             )}
-            <button className={`btn ${done ? "" : "primary"}`} disabled={!usable} onClick={() => onStart(false)}>
+            <button className={`btn ${done ? "" : "primary"}`} disabled={!usable} onClick={() => { setOpen(false); onStart(false); }}>
               {done ? "Compress again" : "Compress"}
             </button>
-            {others > 0 && <button className="btn" disabled={target <= 0} onClick={() => onStart(true)}>Compress all</button>}
+            {others > 0 && <button className="btn" disabled={target <= 0} onClick={() => { setOpen(false); onStart(true); }}>Compress all</button>}
           </>
         )}
       </div>

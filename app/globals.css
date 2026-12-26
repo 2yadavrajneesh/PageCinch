@@ -103,6 +103,8 @@ figcaption { font-weight: 650; }
 .sheet p { position: absolute; inset: 0; display: grid; place-items: center; padding: 8px; text-align: center; color: var(--muted-foreground); }
 .pager { display: flex; align-items: center; justify-content: center; gap: 10px; font-variant-numeric: tabular-nums; }
 .pager .btn { height: 32px; }
+.pager form { display: flex; align-items: center; gap: 6px; }
+.pager input { height: 32px; padding: 0 4px; text-align: center; font-size: 16px; border: 1px solid var(--input); border-radius: var(--radius); background: var(--card); }
 
 .panel { grid-area: panel; min-height: 0; overflow: auto; display: flex; flex-direction: column; justify-content: space-between; gap: 14px; padding: 14px; background: var(--card); border-right: 1px solid var(--border); }
 fieldset { border: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: 10px; }

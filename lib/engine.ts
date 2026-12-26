@@ -8,7 +8,7 @@ export type Result =
 export function runTask(
   message: Record<string, unknown>,
   signal: AbortSignal,
-  onProgress?: (page: number, total: number) => void,
+  onProgress?: (page: number, total: number) => void, // 0, 0 once the engine has loaded
 ): Promise<Result> {
   return new Promise((resolve, reject) => {
     if (signal.aborted) return reject(signal.reason);
@@ -23,6 +23,7 @@ export function runTask(
     };
     signal.addEventListener("abort", abort);
     w.onmessage = ({ data }) => {
+      if (data.type === "loaded") return onProgress?.(0, 0);
       if (data.type === "progress") return onProgress?.(data.page, data.total);
       end();
       resolve(data as Result);

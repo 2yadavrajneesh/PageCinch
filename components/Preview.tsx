@@ -80,7 +80,7 @@ function Pane({ title, doc, page, empty, zoom, spot, onZoom, onMove, active }: P
       canvas.height = Math.ceil(viewport.height);
       const render = source.render({ canvas, viewport });
       cancel = () => render.cancel();
-      if (gone) return cancel();
+      if (gone) cancel(); // still awaited, so the rejection is caught below
       await render.promise;
       if (gone) return;
       canvas.setAttribute("role", "img");
@@ -120,6 +120,26 @@ export function Preview({ job, onChange }: { job: Job; onChange: (change: Partia
   );
   const after = usePdf(output, undefined);
   const pages = before.doc?.numPages ?? job.pages;
+  const [typed, setTyped] = useState<string | null>(null); // the page box while being edited
+  const goTo = (n: number) => pages && setPage(Math.min(Math.max(Math.round(n), 1), pages));
+  const jump = () => {
+    if (typed?.trim() && Number.isFinite(Number(typed))) goTo(Number(typed));
+    setTyped(null);
+  };
+
+  // Left and right arrows turn pages, unless a control that uses them has the focus.
+  useEffect(() => {
+    if (!pages) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if ((e.target as Element).closest?.("input, textarea, select, dialog, [popover]")) return;
+      e.preventDefault();
+      setPage((p) => Math.min(Math.max(p + (e.key === "ArrowRight" ? 1 : -1), 1), pages));
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [pages]);
 
   const pan = (e: PointerEvent<HTMLDivElement>) => {
     if (!zoom) return;
@@ -150,7 +170,13 @@ export function Preview({ job, onChange }: { job: Job; onChange: (change: Partia
       </div>
       <div className="pager">
         <button className="btn" disabled={page <= 1} onClick={() => setPage(page - 1)} aria-label="Previous page">‹</button>
-        <span>Page {page}{pages ? ` of ${pages}` : ""}</span>
+        <form onSubmit={(e) => { e.preventDefault(); jump(); }}>
+          Page
+          <input type="text" inputMode="numeric" enterKeyHint="go" aria-label="Page number" disabled={!pages}
+            value={typed ?? page} style={{ width: `${Math.max(String(pages ?? 1).length, 2) + 2}ch` }}
+            onFocus={(e) => e.target.select()} onChange={(e) => setTyped(e.target.value.replace(/\D/g, ""))} onBlur={jump} />
+          {pages ? `of ${pages}` : ""}
+        </form>
         <button className="btn" disabled={!pages || page >= pages} onClick={() => setPage(page + 1)} aria-label="Next page">›</button>
         <small>Click a page to zoom</small>
       </div>

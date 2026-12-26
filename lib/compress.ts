@@ -34,7 +34,8 @@ export async function compress(
   target: number,
   { exact, ...options }: { exact: boolean; gray: boolean; password?: string },
   signal: AbortSignal,
-  onProgress: (attempt: number, page: number, total: number) => void,
+  // left: how many tries are expected from here, counting this one
+  onProgress: (attempt: number, page: number, total: number, left: number) => void,
 ): Promise<Outcome> {
   let attempt = 0;
   let best: Found | undefined; // gentlest result that meets the target
@@ -42,9 +43,9 @@ export async function compress(
   let failure: Failure | undefined;
 
   /** Returns whether the step met the target, or null if the whole job cannot continue. */
-  const run = async (step: Step) => {
+  const run = async (step: Step, left = 1) => {
     attempt++;
-    const r = await runTask({ file, step, ...options }, signal, (page, total) => onProgress(attempt, page, total));
+    const r = await runTask({ file, step, ...options }, signal, (page, total) => onProgress(attempt, page, total, left));
     if (r.type === "password") return null;
     if (r.type === "error") {
       failure = r;
@@ -71,7 +72,8 @@ export async function compress(
   let high = STEPS.length - 1;
   while (low <= high) {
     const mid = (low + high) >> 1;
-    const fits = await run(STEPS[mid]);
+    // Halving the steps still in range, plus one likely refinement.
+    const fits = await run(STEPS[mid], Math.ceil(Math.log2(high - low + 2)) + 1);
     if (fits === null) return failure ?? { type: "password" };
     if (fits) high = mid - 1;
     else low = mid + 1;
@@ -84,7 +86,7 @@ export async function compress(
     const mid: Step = tooBig.q
       ? { dpi: Math.round(between(tooBig.dpi, best.step.dpi)), q: Number(between(tooBig.q, best.step.q).toFixed(3)) }
       : { dpi: 1200, q: 0.02 }; // between "pictures untouched" and the first re-encode
-    const fits = await run(mid);
+    const fits = await run(mid, 2 - i);
     if (fits === null) break;
     if (!fits) tooBig = mid;
     if (!tooBig.q) break;

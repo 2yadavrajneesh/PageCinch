@@ -12,6 +12,9 @@ export type Job = {
   pass?: number;
   page?: number;
   total?: number;
+  loading?: boolean; // the engine is being fetched for the first time
+  progress?: number; // 0 to 1, across all tries
+  secondsLeft?: number;
   blob?: Blob;
   url?: string;
   kept?: boolean; // compression did not help, so the original is offered

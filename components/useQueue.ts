@@ -2,8 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { compress } from "@/lib/compress";
+import { progressTracker } from "@/lib/progress";
 import { forget, restore, save } from "@/lib/store";
 import { targetBytes, type Job, type Settings } from "@/lib/types";
+
+let engineLoaded = false; // after the first run the engine comes from the browser cache
 
 /** Files are compressed one at a time, so large ones never compete for memory. */
 export function useQueue(settings: Settings, onStorageFull: () => void) {
@@ -48,10 +51,12 @@ export function useQueue(settings: Settings, onStorageFull: () => void) {
       next();
     };
     const target = targetBytes(settings, job.file.size);
-    patch(id, { status: "working", pass: 1, page: 0, total: 0, note: "" });
-    compress(job.file, target, { exact: settings.exact, gray: settings.gray, password: job.password }, abort.signal, (pass, page, total) =>
-      patch(id, { pass, page, total }),
-    )
+    patch(id, { status: "working", pass: 1, page: 0, total: 0, progress: 0, secondsLeft: undefined, loading: !engineLoaded, note: "" });
+    const track = progressTracker();
+    compress(job.file, target, { exact: settings.exact, gray: settings.gray, password: job.password }, abort.signal, (pass, page, total, left) => {
+      engineLoaded = true;
+      patch(id, { pass, page, total, loading: false, ...track(pass, page, total, left) });
+    })
       .then((result) => {
         if (result.type === "password")
           return finish({ status: "password", note: job.password ? "That password did not work." : "This PDF is locked." });

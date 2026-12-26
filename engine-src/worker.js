@@ -15,6 +15,7 @@ async function engine(file, onLine = () => {}) {
     onLine(line);
   };
   const gs = await load({ locateFile: () => new URL("./gs.wasm", import.meta.url).href, print, printErr: print });
+  postMessage({ type: "loaded" });
   gs.FS.writeFile("/in.pdf", new Uint8Array(await file.arrayBuffer()), { canOwn: true });
   return gs;
 }
