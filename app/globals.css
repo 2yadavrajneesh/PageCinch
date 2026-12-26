@@ -173,6 +173,7 @@ progress { width: 100%; accent-color: var(--primary); }
   .controls, .outcome { flex: none; }
   .quick { display: flex; gap: 6px; }
   .quick .btn { flex: 1; padding: 0 8px; height: 40px; }
+  .quick .btn.reset { flex: none; width: 44px; padding: 0; }
   .quick .btn[aria-pressed=true] { background: var(--accent); border-color: var(--primary); color: var(--accent-foreground); }
   .panel:not(.open) fieldset { display: none; }
   .panel.open fieldset { margin-top: 8px; }

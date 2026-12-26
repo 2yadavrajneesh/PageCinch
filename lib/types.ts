@@ -1,5 +1,7 @@
 export type Settings = { goal: "percent" | "size"; percent: number; targetMB: string; gray: boolean; exact: boolean };
 
+export const DEFAULTS: Settings = { goal: "percent", percent: 50, targetMB: "20", gray: false, exact: false };
+
 export type Job = {
   id: string;
   file: File;

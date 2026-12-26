@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { formatBytes, outputName } from "@/lib/format";
-import { targetBytes, type Job, type Settings } from "@/lib/types";
+import { DEFAULTS, targetBytes, type Job, type Settings } from "@/lib/types";
 
 type Props = {
   job: Job;
@@ -38,6 +38,14 @@ export function Panel({ job, settings, onSettings, running, others, onStart, onC
           <button className="btn more" aria-expanded={open} onClick={() => setOpen(!open)}>
             {open ? "Hide options ▾" : settings.goal === "percent" && ![25, 50, 75].includes(settings.percent) ? `${settings.percent}% ▴` : "More ▴"}
           </button>
+          {open && (
+            <button className="btn reset" disabled={running} onClick={() => onSettings(DEFAULTS)} aria-label="Reset to default" title="Reset to default">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+                <path d="M3 3v5h5" />
+              </svg>
+            </button>
+          )}
         </div>
         <fieldset disabled={running}>
           <div className="switch" role="group" aria-label="Set the goal by">

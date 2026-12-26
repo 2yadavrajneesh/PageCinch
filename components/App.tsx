@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { formatBytes, outputName } from "@/lib/format";
 import { About } from "./About";
 import { Confirm, type Question } from "./Confirm";
-import type { Settings } from "@/lib/types";
+import { DEFAULTS, type Settings } from "@/lib/types";
 import { Logo } from "./Logo";
 import { Panel } from "./Panel";
 import { Preview } from "./Preview";
@@ -13,7 +13,7 @@ import { ThemeToggle } from "./ThemeToggle";
 import { useQueue } from "./useQueue";
 
 export function App() {
-  const [settings, setSettings] = useState<Settings>({ goal: "percent", percent: 50, targetMB: "20", gray: false, exact: false });
+  const [settings, setSettings] = useState<Settings>(DEFAULTS);
   const [selected, setSelected] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const { jobs, ready, running, add, remove, start, cancel, clear, unlock, patch } = useQueue(settings, () =>
