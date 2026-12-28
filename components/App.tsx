@@ -176,7 +176,7 @@ export function App() {
           <Panel key={current.id} job={current} settings={settings} onSettings={set} running={running}
             others={jobs.filter((j) => j.id !== current.id && j.status === "waiting").length}
             onStart={(all) => start(all ? jobs.filter((j) => j.status === "waiting").map((j) => j.id) : [current.id])}
-            onCancel={cancel} onUnlock={(p) => unlock(current.id, p)} />
+            onCancel={cancel} onUnlock={(p) => unlock(current.id, p)} onPictures={() => start([current.id], true)} />
 
           <main>
             <div className="stage-head">

@@ -109,6 +109,8 @@ figcaption { font-weight: 650; }
 .presets .btn[aria-pressed=true] { background: var(--accent); border-color: var(--primary); color: var(--accent-foreground); }
 .detail { font-size: 0.8rem; color: var(--muted-foreground); overflow-wrap: anywhere; }
 .detail summary { cursor: pointer; }
+.pictures { display: flex; flex-direction: column; gap: 4px; }
+.pictures small { color: var(--muted-foreground); font-size: 0.8rem; }
 .pager form { display: flex; align-items: center; gap: 6px; }
 .pager input { height: 32px; padding: 0 4px; text-align: center; font-size: 16px; border: 1px solid var(--input); border-radius: var(--radius); background: var(--card); }
 
@@ -187,7 +189,7 @@ progress { width: 100%; accent-color: var(--primary); }
   .panel.open fieldset { margin-top: 8px; }
   .presets { margin: 6px 0 0; }
   .presets .btn { height: 36px; }
-  .outcome > .detail { flex-basis: 100%; }
+  .outcome > .detail, .outcome > .pictures { flex-basis: 100%; }
   fieldset { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
   .switch { grid-column: 1 / -1; }
   .switch button { height: 34px; }

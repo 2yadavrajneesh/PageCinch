@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { compress } from "@/lib/compress";
 import { explain } from "@/lib/errors";
+import { formatBytes } from "@/lib/format";
+import { toPictures } from "@/lib/pictures";
 import { progressTracker } from "@/lib/progress";
 import { forget, restore, save } from "@/lib/store";
 import { targetBytes, type Job, type Settings } from "@/lib/types";
@@ -55,16 +57,23 @@ export function useQueue(settings: Settings, onStorageFull: () => void) {
     patch(id, { status: "working", pass: 1, page: 0, total: 0, progress: 0, secondsLeft: undefined, loading: !engineLoaded, sampling: false, note: "", detail: undefined });
     let track = progressTracker();
     let tried = 1;
-    compress(job.file, target, { exact: settings.exact, gray: settings.gray, password: job.password }, abort.signal, (pass, page, total, left) => {
-      engineLoaded = true;
-      // Without exact matching a second try is a fresh run, so the bar starts again.
-      if (pass !== tried && !settings.exact) track = progressTracker();
-      tried = pass;
-      patch(id, { pass, page, total, loading: false, sampling: false, ...track(pass, page, total, left) });
-    }, () => {
-      engineLoaded = true;
-      patch(id, { loading: false, sampling: true });
-    })
+    const squeeze = () =>
+      compress(job.file, target, { exact: settings.exact, gray: settings.gray, password: job.password }, abort.signal, (pass, page, total, left) => {
+        engineLoaded = true;
+        // Without exact matching a second try is a fresh run, so the bar starts again.
+        if (pass !== tried && !settings.exact) track = progressTracker();
+        tried = pass;
+        patch(id, { pass, page, total, loading: false, sampling: false, ...track(pass, page, total, left) });
+      }, () => {
+        engineLoaded = true;
+        patch(id, { loading: false, sampling: true });
+      });
+    const redraw = () =>
+      toPictures(job.file, target, { gray: settings.gray, password: job.password }, abort.signal, (page, total) =>
+        patch(id, { page, total, loading: false, ...track(1, page, total, 1) }),
+      ).then((r) => ({ type: "done" as const, damaged: false, ...r }));
+    if (job.asPictures) patch(id, { loading: false, sampling: true });
+    (job.asPictures ? redraw() : squeeze())
       .then((result) => {
         if (result.type === "password")
           return finish({ status: "password", note: job.password ? "That password did not work." : "This PDF is locked." });
@@ -72,11 +81,16 @@ export function useQueue(settings: Settings, onStorageFull: () => void) {
         const kept = result.blob.size >= job.file.size;
         const blob: Blob = kept ? job.file : result.blob;
         const notes = [
-          kept && "This file cannot be made smaller, so your original is kept.",
+          kept &&
+            (job.asPictures
+              ? "Saving the pages as pictures would make this file bigger, so your original is kept."
+              : `Normal compression only made this file bigger (${formatBytes(result.blob.size)}), so your original is kept.`),
           !kept && blob.size > target &&
-            (settings.exact ? "Your goal is out of reach. This is the smallest result." : "This missed the goal. Turn on exact matching to get closer."),
+            (job.asPictures ? "This missed the goal. It is the smallest picture setting."
+              : settings.exact ? "Your goal is out of reach. This is the smallest result." : "This missed the goal. Turn on exact matching to get closer."),
           !kept && result.damaged && "Problems in the original were repaired. Check the pages.",
           !kept && job.password && "The new file has no password.",
+          !kept && job.asPictures && "Pages are now pictures, so text cannot be selected or searched and links do not work.",
         ].filter(Boolean);
         const change: Partial<Job> = { status: "done", blob, kept, pages: result.pages, note: notes.join(" ") };
         // A result made from a locked file is not written to disk without its password.
@@ -92,7 +106,7 @@ export function useQueue(settings: Settings, onStorageFull: () => void) {
   }, [running, jobs, settings, patch]);
 
   const release = (job: Job) => job.url && URL.revokeObjectURL(job.url);
-  const fresh: Partial<Job> = { status: "waiting", blob: undefined, url: undefined, kept: false, note: "", detail: undefined };
+  const fresh: Partial<Job> = { status: "waiting", blob: undefined, url: undefined, kept: false, note: "", detail: undefined, asPictures: false };
 
   const add = (files: Iterable<File>) => {
     const added: Job[] = Array.from(files)
@@ -111,10 +125,10 @@ export function useQueue(settings: Settings, onStorageFull: () => void) {
     forget(id).catch(() => {});
   };
 
-  const start = (ids: string[]) => {
+  const start = (ids: string[], asPictures = false) => {
     jobs.filter((j) => ids.includes(j.id)).forEach((j) => {
       release(j);
-      patch(j.id, fresh);
+      patch(j.id, { ...fresh, asPictures });
     });
     setRunning(ids);
   };

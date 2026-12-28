@@ -21,9 +21,10 @@ type Props = {
   onStart: (all: boolean) => void;
   onCancel: () => void;
   onUnlock: (password: string) => void;
+  onPictures: () => void;
 };
 
-export function Panel({ job, settings, onSettings, running, others, onStart, onCancel, onUnlock }: Props) {
+export function Panel({ job, settings, onSettings, running, others, onStart, onCancel, onUnlock, onPictures }: Props) {
   const [password, setPassword] = useState("");
   const [open, setOpen] = useState(false); // all options, on phones only
   const target = targetBytes(settings, job.file.size);
@@ -116,7 +117,7 @@ export function Panel({ job, settings, onSettings, running, others, onStart, onC
           <div role="status">
             <p>
               {job.loading ? "Loading engine… (first use only)"
-                : job.sampling ? "Checking a few pages to pick the setting…"
+                : job.sampling && !job.total ? "Checking a few pages to pick the setting…"
                 : !job.total ? "Opening…"
                 : `${settings.exact ? `Try ${job.pass}: ` : job.pass! > 1 ? "Second try: " : ""}${job.page! < job.total ? `Page ${job.page} of ${job.total}` : "Finishing…"}`}
             </p>
@@ -125,6 +126,12 @@ export function Panel({ job, settings, onSettings, running, others, onStart, onC
           </div>
         )}
         {job.note && <p className={`note ${job.status === "done" ? "" : "bad"}`}>{job.note}</p>}
+        {done && !running && !job.asPictures && (job.kept || job.blob!.size > target) && (
+          <div className="pictures">
+            <button className="btn" disabled={!usable} onClick={() => { setOpen(false); onPictures(); }}>Compress as pictures</button>
+            <small>Shrinks more, but text can no longer be selected or searched.</small>
+          </div>
+        )}
         {job.status === "error" && job.detail && (
           <details className="detail">
             <summary>Technical details</summary>
