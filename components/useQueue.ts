@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { compress } from "@/lib/compress";
+import { detectKind } from "@/lib/detect";
 import { explain } from "@/lib/errors";
 import { formatBytes } from "@/lib/format";
 import { toPictures } from "@/lib/pictures";
@@ -72,8 +73,28 @@ export function useQueue(settings: Settings, onStorageFull: () => void) {
       toPictures(job.file, target, { gray: settings.gray, password: job.password }, abort.signal, (page, total) =>
         patch(id, { page, total, loading: false, ...track(1, page, total, 1) }),
       ).then((r) => ({ type: "done" as const, damaged: false, ...r }));
+    let pictured = !!job.asPictures;
+    let textOnly = job.kind === "text";
+    /** Scans and photos have no text to lose, so they may be redrawn when the engine falls short. */
+    const auto = async () => {
+      const kind = await detectKind(job.file, job.password);
+      abort.signal.throwIfAborted();
+      if (kind) patch(id, { kind });
+      textOnly = kind === "text";
+      const first = await squeeze();
+      if (kind !== "image" || first.type !== "done") return first;
+      if (first.blob.size < job.file.size && first.blob.size <= target) return first;
+      track = progressTracker();
+      patch(id, { page: 0, total: 0, progress: 0, secondsLeft: undefined, sampling: true });
+      // If drawing fails (a phone short of memory, say), the engine's result still stands.
+      const second = await redraw().catch(() => undefined);
+      abort.signal.throwIfAborted();
+      if (!second || second.blob.size >= Math.min(first.blob.size, job.file.size)) return first;
+      pictured = true;
+      return second;
+    };
     if (job.asPictures) patch(id, { loading: false, sampling: true });
-    (job.asPictures ? redraw() : squeeze())
+    (job.asPictures ? redraw() : auto())
       .then((result) => {
         if (result.type === "password")
           return finish({ status: "password", note: job.password ? "That password did not work." : "This PDF is locked." });
@@ -82,17 +103,18 @@ export function useQueue(settings: Settings, onStorageFull: () => void) {
         const blob: Blob = kept ? job.file : result.blob;
         const notes = [
           kept &&
-            (job.asPictures
+            (pictured
               ? "Saving the pages as pictures would make this file bigger, so your original is kept."
               : `Normal compression only made this file bigger (${formatBytes(result.blob.size)}), so your original is kept.`),
           !kept && blob.size > target &&
-            (job.asPictures ? "This missed the goal. It is the smallest picture setting."
+            (pictured ? "This missed the goal. It is the smallest picture setting."
+              : textOnly ? "This PDF is mostly text, so there is little to shrink."
               : settings.exact ? "Your goal is out of reach. This is the smallest result." : "This missed the goal. Turn on exact matching to get closer."),
           !kept && result.damaged && "Problems in the original were repaired. Check the pages.",
           !kept && job.password && "The new file has no password.",
-          !kept && job.asPictures && "Pages are now pictures, so text cannot be selected or searched and links do not work.",
+          !kept && pictured && "Pages are now pictures, so text cannot be selected or searched and links do not work.",
         ].filter(Boolean);
-        const change: Partial<Job> = { status: "done", blob, kept, pages: result.pages, note: notes.join(" ") };
+        const change: Partial<Job> = { status: "done", asPictures: pictured, blob, kept, pages: result.pages, note: notes.join(" ") };
         // A result made from a locked file is not written to disk without its password.
         if (!job.password) keep({ ...job, ...change });
         finish({ ...change, url: URL.createObjectURL(blob) });

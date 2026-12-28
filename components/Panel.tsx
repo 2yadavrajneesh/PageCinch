@@ -24,6 +24,12 @@ type Props = {
   onPictures: () => void;
 };
 
+const KINDS = {
+  image: "Image PDF (scans or photos)",
+  text: "Text PDF. Text stays selectable.",
+  mixed: "Text and images. Text stays selectable.",
+};
+
 export function Panel({ job, settings, onSettings, running, others, onStart, onCancel, onUnlock, onPictures }: Props) {
   const [password, setPassword] = useState("");
   const [open, setOpen] = useState(false); // all options, on phones only
@@ -109,6 +115,7 @@ export function Panel({ job, settings, onSettings, running, others, onStart, onC
       </div>
 
       <div className="outcome">
+        {job.kind && !done && job.status !== "working" && <p className="kind">{KINDS[job.kind]}</p>}
         {done && (
           <div className="result">
             <b>{formatBytes(job.blob!.size)}</b>

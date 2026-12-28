@@ -15,6 +15,7 @@ export type Job = {
   loading?: boolean; // the engine is being fetched for the first time
   sampling?: boolean; // trying a few pages to choose the setting
   detail?: string; // the engine's own words about a failure
+  kind?: "image" | "text" | "mixed"; // what the pages are made of
   asPictures?: boolean; // pages are redrawn as images instead of going through the engine
   progress?: number; // 0 to 1, across all tries
   secondsLeft?: number;

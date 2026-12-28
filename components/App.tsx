@@ -3,6 +3,7 @@
 import JSZip from "jszip";
 import { useEffect, useRef, useState } from "react";
 import { formatBytes, outputName } from "@/lib/format";
+import { detectKind } from "@/lib/detect";
 import { About } from "./About";
 import { Install } from "./Install";
 import { Confirm, type Question } from "./Confirm";
@@ -26,6 +27,13 @@ export function App() {
   const input = useRef<HTMLInputElement>(null);
 
   const current = jobs.find((j) => j.id === selected) ?? jobs[0];
+
+  // Say what kind of PDF this is as soon as it is picked.
+  const { id: currentId, file: currentFile, password: currentPassword, kind: currentKind } = current ?? {};
+  useEffect(() => {
+    if (!currentId || !currentFile || currentKind) return;
+    detectKind(currentFile, currentPassword).then((kind) => kind && patch(currentId, { kind }));
+  }, [currentId, currentFile, currentPassword, currentKind, patch]);
   const done = jobs.filter((j) => j.status === "done" && j.blob);
   const set = (change: Partial<Settings>) => setSettings((s) => ({ ...s, ...change }));
 

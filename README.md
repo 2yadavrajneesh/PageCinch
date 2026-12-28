@@ -16,6 +16,8 @@ Built with Next.js and [Ghostscript WebAssembly](https://github.com/okathira/gho
 
 - One-tap size presets, a Share button where the browser allows it, and sampling of a few pages to choose the setting.
 
+- Detects image PDFs (scans, photos) and, when normal compression falls short, redraws their pages as images. PDFs with text keep their text.
+
 ## Run
 ```bash
 npm install
