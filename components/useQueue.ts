@@ -5,7 +5,7 @@ import { compress } from "@/lib/compress";
 import { detectKind } from "@/lib/detect";
 import { explain } from "@/lib/errors";
 import { formatBytes } from "@/lib/format";
-import { toPictures } from "@/lib/pictures";
+import { isBlackAndWhiteScan, toPictures } from "@/lib/pictures";
 import { progressTracker } from "@/lib/progress";
 import { forget, restore, save } from "@/lib/store";
 import { targetBytes, type Job, type Settings } from "@/lib/types";
@@ -81,6 +81,18 @@ export function useQueue(settings: Settings, onStorageFull: () => void) {
       abort.signal.throwIfAborted();
       if (kind) patch(id, { kind });
       textOnly = kind === "text";
+      // The engine turns black-and-white scans into blurry greys, so these are redrawn from the start.
+      if (kind === "image" && (await isBlackAndWhiteScan(job.file, job.password, abort.signal).catch(() => false))) {
+        patch(id, { loading: false, sampling: true });
+        const crisp = await redraw().catch(() => undefined);
+        abort.signal.throwIfAborted();
+        if (crisp && crisp.blob.size < job.file.size) {
+          pictured = true;
+          return crisp;
+        }
+        track = progressTracker();
+        patch(id, { page: 0, total: 0, progress: 0, secondsLeft: undefined });
+      }
       const first = await squeeze();
       if (kind !== "image" || first.type !== "done") return first;
       if (first.blob.size < job.file.size && first.blob.size <= target) return first;
