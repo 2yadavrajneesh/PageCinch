@@ -25,6 +25,9 @@ export function App() {
   const [zipping, setZipping] = useState(false);
   const [question, setQuestion] = useState<Question | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const [drawer, setDrawer] = useState(false); // the file list, on phones
+  const chip = useRef<HTMLButtonElement>(null);
+  const closer = useRef<HTMLButtonElement>(null);
 
   const current = jobs.find((j) => j.id === selected) ?? jobs[0];
 
@@ -60,6 +63,29 @@ export function App() {
   }, [settings]);
   const pick = () => input.current?.click();
 
+  const shut = () => {
+    setDrawer(false);
+    chip.current?.focus();
+  };
+  useEffect(() => {
+    if (!drawer) return;
+    closer.current?.focus();
+    const key = (e: KeyboardEvent) => {
+      // An open confirm box takes Escape first.
+      if (e.key === "Escape" && !document.querySelector("dialog[open]")) shut();
+    };
+    // Wider windows show the list in place, so there is nothing left to close.
+    const narrow = window.matchMedia("(max-width: 820px), (max-width: 960px) and (max-height: 500px)");
+    const widened = () => { if (!narrow.matches) setDrawer(false); };
+    window.addEventListener("keydown", key);
+    narrow.addEventListener("change", widened);
+    return () => {
+      window.removeEventListener("keydown", key);
+      narrow.removeEventListener("change", widened);
+    };
+  }, [drawer]);
+  useEffect(() => { if (!jobs.length) setDrawer(false); }, [jobs.length]);
+
   const askRemove = (id: string, name: string) =>
     setQuestion({
       title: "Remove this file?",
@@ -78,7 +104,10 @@ export function App() {
   const take = (files: FileList) => {
     const added = add(files);
     setMessage(added.length < files.length ? "Only PDF files can be added." : "");
-    if (added[0]) setSelected(added[0].id);
+    if (added[0]) {
+      setSelected(added[0].id);
+      setDrawer(false);
+    }
   };
   const takeRef = useRef(take);
   takeRef.current = take;
@@ -131,11 +160,26 @@ export function App() {
   }
 
   return (
-    <div className={`shell ${jobs.length ? "" : "empty"} ${over ? "over" : ""}`}>
-      <header>
+    <div className={`shell ${jobs.length ? "" : "empty"} ${over ? "over" : ""} ${drawer ? "drawer" : ""}`}>
+      <header inert={drawer}>
         <Logo />
         <span className="brand">PageCinch</span>
         <span className="gap" />
+        {current && (
+          <button ref={chip} className="filechip" onClick={() => setDrawer(true)} aria-haspopup="dialog" aria-expanded={drawer}
+            aria-label={`Files: ${current.file.name}. Open the list to switch or add files`}>
+            <span>
+              <b>{current.file.name}</b>
+              <small>
+                {current.status === "done" && current.blob ? `${formatBytes(current.file.size)} → ${formatBytes(current.blob.size)}` : formatBytes(current.file.size)}
+                {jobs.length > 1 && ` · ${jobs.length} files`}
+              </small>
+            </span>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M15 6l-6 6 6 6" />
+            </svg>
+          </button>
+        )}
         <Install />
         <About />
         <ThemeToggle />
@@ -156,12 +200,17 @@ export function App() {
         </main>
       ) : (
         <>
-          <aside aria-label="Files" className={jobs.length > 1 ? "many" : ""}>
-            <button className="btn add" onClick={pick}>+ Add<span className="wide">&nbsp;PDFs</span></button>
+          {drawer && <div className="scrim" onClick={shut} />}
+          <aside aria-label="Files">
+            <div className="drawer-head">
+              <h2>Your files</h2>
+              <button ref={closer} className="icon" onClick={shut} aria-label="Close file list">✕</button>
+            </div>
+            <button className="btn add" onClick={pick}>+ Add PDFs</button>
             <ul>
               {jobs.map((j) => (
                 <li key={j.id} className={j.id === current.id ? "on" : ""}>
-                  <button className="file" onClick={() => setSelected(j.id)}>
+                  <button className="file" onClick={() => { setSelected(j.id); if (drawer) shut(); }}>
                     <b title={j.file.name}>{j.file.name}</b>
                     <small>
                       {j.status === "done" && j.blob ? `${formatBytes(j.file.size)} → ${formatBytes(j.blob.size)}` : formatBytes(j.file.size)}
@@ -176,17 +225,17 @@ export function App() {
             </ul>
             <div className="side">
               {done.length > 1 && <button className="btn" onClick={downloadZip} disabled={zipping}>{zipping ? "Zipping…" : "Download ZIP"}</button>}
-              <button className="btn" onClick={askClear}>Clear<span className="wide">&nbsp;all</span></button>
+              <button className="btn" onClick={askClear}>Clear all</button>
               <small>Kept in this browser for 24 hours.</small>
             </div>
           </aside>
 
-          <Panel key={current.id} job={current} settings={settings} onSettings={set} running={running}
+          <Panel key={current.id} inert={drawer} job={current} settings={settings} onSettings={set} running={running}
             others={jobs.filter((j) => j.id !== current.id && j.status === "waiting").length}
             onStart={(all) => start(all ? jobs.filter((j) => j.status === "waiting").map((j) => j.id) : [current.id])}
             onCancel={cancel} onUnlock={(p) => unlock(current.id, p)} onPictures={() => start([current.id], true)} onRename={(name) => rename(current.id, name)} />
 
-          <main>
+          <main inert={drawer}>
             <div className="stage-head">
               <h1 title={current.file.name}>{current.file.name}</h1>
               <p>{formatBytes(current.file.size)}</p>

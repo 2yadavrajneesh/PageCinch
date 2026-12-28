@@ -23,6 +23,7 @@ type Props = {
   onUnlock: (password: string) => void;
   onPictures: () => void;
   onRename: (name: string) => void;
+  inert?: boolean; // behind the open file list
 };
 
 const QUALITIES = [
@@ -37,7 +38,7 @@ const KINDS = {
   mixed: "Text and images. Text stays selectable.",
 };
 
-export function Panel({ job, settings, onSettings, running, others, onStart, onCancel, onUnlock, onPictures, onRename }: Props) {
+export function Panel({ job, settings, onSettings, running, others, onStart, onCancel, onUnlock, onPictures, onRename, inert }: Props) {
   const [password, setPassword] = useState("");
   const [open, setOpen] = useState(false); // all options, on phones only
   const target = targetBytes(settings, job.file.size);
@@ -46,7 +47,7 @@ export function Panel({ job, settings, onSettings, running, others, onStart, onC
   const usable = target > 0 && job.status !== "password";
 
   return (
-    <div className={`panel ${open ? "open" : ""} ${done ? "done" : ""}`}>
+    <div className={`panel ${open ? "open" : ""} ${done ? "done" : ""}`} inert={inert}>
       <div className="controls">
         <div className="quick">
           {!open && (settings.goal === "percent" || PRESETS.some((p) => p.mb === settings.targetMB) ? (
@@ -58,7 +59,15 @@ export function Panel({ job, settings, onSettings, running, others, onStart, onC
             <button className="btn summary" onClick={() => setOpen(true)}>Under {settings.targetMB || "?"} MB</button>
           ))}
           <button className="btn more" aria-expanded={open} onClick={() => setOpen(!open)}>
-            {open ? "Hide options ▾" : settings.goal === "percent" && ![25, 50, 75].includes(settings.percent) ? `${settings.percent}% ▴` : "More ▴"}
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <path d="M4 7h9M19 7h1M4 17h1M11 17h9" />
+              <circle cx="16" cy="7" r="2.6" />
+              <circle cx="8" cy="17" r="2.6" />
+            </svg>
+            {open ? "Hide options" : settings.goal === "percent" && ![25, 50, 75].includes(settings.percent) ? `${settings.percent}%` : "More"}
+            <svg className="chevron" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M6 15l6-6 6 6" />
+            </svg>
           </button>
           {open && (
             <button className="btn reset" disabled={running} onClick={() => onSettings(DEFAULTS)} aria-label="Reset to default" title="Reset to default">
