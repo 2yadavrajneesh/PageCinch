@@ -1,6 +1,9 @@
-export type Settings = { goal: "percent" | "size"; percent: number; targetMB: string; gray: boolean; exact: boolean };
+/** For image PDFs: as sharp as possible, fitted to the goal, or as small as possible. */
+export type Quality = "sharp" | "balanced" | "small";
 
-export const DEFAULTS: Settings = { goal: "percent", percent: 50, targetMB: "20", gray: false, exact: false };
+export type Settings = { goal: "percent" | "size"; percent: number; targetMB: string; gray: boolean; exact: boolean; quality?: Quality };
+
+export const DEFAULTS: Settings = { goal: "percent", percent: 50, targetMB: "20", gray: false, exact: false, quality: "balanced" };
 
 export type Job = {
   id: string;
@@ -22,6 +25,7 @@ export type Job = {
   blob?: Blob;
   url?: string;
   kept?: boolean; // compression did not help, so the original is offered
+  name?: string; // chosen for the download, without ".pdf"
   note?: string;
 };
 

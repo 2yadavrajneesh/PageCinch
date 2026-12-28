@@ -2,7 +2,7 @@
 
 import JSZip from "jszip";
 import { useEffect, useRef, useState } from "react";
-import { formatBytes, outputName } from "@/lib/format";
+import { downloadName, formatBytes } from "@/lib/format";
 import { detectKind } from "@/lib/detect";
 import { About } from "./About";
 import { Install } from "./Install";
@@ -18,7 +18,7 @@ export function App() {
   const [settings, setSettings] = useState<Settings>(DEFAULTS);
   const [selected, setSelected] = useState<string | null>(null);
   const [message, setMessage] = useState("");
-  const { jobs, ready, running, add, remove, start, cancel, clear, unlock, patch } = useQueue(settings, () =>
+  const { jobs, ready, running, add, remove, start, cancel, clear, unlock, rename, patch } = useQueue(settings, () =>
     setMessage("Browser storage is full, so this file will not survive a refresh."),
   );
   const [over, setOver] = useState(false);
@@ -112,7 +112,7 @@ export function App() {
       const zip = new JSZip();
       const used = new Map<string, number>();
       for (const j of done) {
-        const base = outputName(j.file.name);
+        const base = downloadName(j);
         const n = used.get(base) ?? 0;
         used.set(base, n + 1);
         zip.file(n ? base.replace(/\.pdf$/, `-${n + 1}.pdf`) : base, j.blob!);
@@ -184,7 +184,7 @@ export function App() {
           <Panel key={current.id} job={current} settings={settings} onSettings={set} running={running}
             others={jobs.filter((j) => j.id !== current.id && j.status === "waiting").length}
             onStart={(all) => start(all ? jobs.filter((j) => j.status === "waiting").map((j) => j.id) : [current.id])}
-            onCancel={cancel} onUnlock={(p) => unlock(current.id, p)} onPictures={() => start([current.id], true)} />
+            onCancel={cancel} onUnlock={(p) => unlock(current.id, p)} onPictures={() => start([current.id], true)} onRename={(name) => rename(current.id, name)} />
 
           <main>
             <div className="stage-head">

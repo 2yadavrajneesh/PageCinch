@@ -2,7 +2,9 @@
  * For PDFs the engine cannot shrink: draws every page and saves it as a picture in a new PDF.
  * Black-and-white pages stay crisp, others become JPEGs. Text can no longer be selected.
  */
-import type { PDFDocumentProxy } from "pdfjs-dist";
+import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
+import { encodeG4 } from "./g4";
+import type { Quality } from "./types";
 
 // Sharpest to smallest. Black-and-white pages use `ink` dots per inch, and never fewer than 150.
 const LEVELS = [
@@ -18,10 +20,9 @@ const LEVELS = [
 ];
 type Level = (typeof LEVELS)[number];
 
-type Picture = { data: Blob; oneBit: boolean; width: number; height: number; w: number; h: number };
+type Picture = { data: Blob; encoding: "jpeg" | "fax" | "flate"; width: number; height: number; w: number; h: number };
 
-async function render(doc: PDFDocumentProxy, n: number, dpi: number) {
-  const page = await doc.getPage(n);
+async function render(page: PDFPageProxy, dpi: number) {
   const points = page.getViewport({ scale: 1 }); // the page as shown, rotation included
   const viewport = page.getViewport({ scale: Math.min(dpi / 72, 4000 / Math.max(points.width, points.height)) });
   const canvas = document.createElement("canvas");
@@ -29,7 +30,6 @@ async function render(doc: PDFDocumentProxy, n: number, dpi: number) {
   canvas.height = Math.max(1, Math.round(viewport.height));
   const context = canvas.getContext("2d", { willReadFrequently: true })!;
   await page.render({ canvas, viewport, background: "#fff" }).promise;
-  page.cleanup();
   return { canvas, context, w: points.width, h: points.height };
 }
 
@@ -61,7 +61,11 @@ async function packBits(d: Uint8ClampedArray, width: number, height: number) {
       if (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2] > 165) bits[y * stride + (x >> 3)] |= 128 >> (x & 7);
     }
   }
-  return new Response(new Blob([bits]).stream().pipeThrough(new CompressionStream("deflate"))).blob();
+  // Fax coding wins on printed pages; plain packing wins on speckled or dithered ones.
+  const fax = new Blob([encodeG4(bits, width, height)]);
+  if (fax.size < bits.length / 10) return { data: fax, encoding: "fax" as const }; // nothing would beat that by much
+  const flate = await new Response(new Blob([bits]).stream().pipeThrough(new CompressionStream("deflate"))).blob();
+  return fax.size < flate.size ? { data: fax, encoding: "fax" as const } : { data: flate, encoding: "flate" as const };
 }
 
 function looksBlackAndWhite({ canvas, context }: Awaited<ReturnType<typeof render>>) {
@@ -71,15 +75,17 @@ function looksBlackAndWhite({ canvas, context }: Awaited<ReturnType<typeof rende
 }
 
 async function draw(doc: PDFDocumentProxy, n: number, { dpi, q, ink }: Level, gray: boolean): Promise<Picture> {
+  // One page object for both renders, so its scan is only decoded once.
+  const page = await doc.getPage(n);
   // A first look at low resolution decides which kind of picture the page needs.
-  const look = await render(doc, n, 100);
-  const oneBit = looksBlackAndWhite(look);
+  const oneBit = looksBlackAndWhite(await render(page, 100));
 
-  const { canvas, context, w, h } = await render(doc, n, oneBit ? ink : dpi);
+  const { canvas, context, w, h } = await render(page, oneBit ? ink : dpi);
+  page.cleanup();
   const { width, height } = canvas;
-  let data: Blob | null;
+  let picture: Pick<Picture, "data" | "encoding">;
   if (oneBit) {
-    data = await packBits(context.getImageData(0, 0, width, height).data, width, height);
+    picture = await packBits(context.getImageData(0, 0, width, height).data, width, height);
   } else {
     if (gray) {
       const image = context.getImageData(0, 0, width, height);
@@ -87,12 +93,19 @@ async function draw(doc: PDFDocumentProxy, n: number, { dpi, q, ink }: Level, gr
       for (let i = 0; i < d.length; i += 4) d[i] = d[i + 1] = d[i + 2] = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
       context.putImageData(image, 0, 0);
     }
-    data = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/jpeg", q));
+    const jpeg = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/jpeg", q));
+    if (!jpeg) throw new Error("Out of memory while drawing a page.");
+    picture = { data: jpeg, encoding: "jpeg" };
   }
   canvas.width = canvas.height = 0; // give the pixels back straight away, which matters on phones
-  if (!data) throw new Error("Out of memory while drawing a page.");
-  return { data, oneBit, width, height, w, h };
+  return { ...picture, width, height, w, h };
 }
+
+/** How each kind of picture is declared inside the PDF. */
+const declare = ({ encoding, width, height }: Picture) =>
+  encoding === "jpeg" ? "/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode"
+  : encoding === "flate" ? "/ColorSpace /DeviceGray /BitsPerComponent 1 /Filter /FlateDecode"
+  : `/ColorSpace /DeviceGray /BitsPerComponent 1 /Filter /CCITTFaxDecode /DecodeParms << /K -1 /Columns ${width} /Rows ${height} >>`;
 
 /** A minimal PDF with one full-page picture per page. */
 function assemble(pictures: Picture[]): Blob {
@@ -122,7 +135,7 @@ function assemble(pictures: Picture[]): Blob {
     object(id + 1, `<< /Length ${content.length} >>\nstream\n${content}\nendstream`);
     object(
       id + 2,
-      `<< /Type /XObject /Subtype /Image /Width ${p.width} /Height ${p.height} ${p.oneBit ? "/ColorSpace /DeviceGray /BitsPerComponent 1 /Filter /FlateDecode" : "/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode"} /Length ${p.data.size} >>\nstream\n`,
+      `<< /Type /XObject /Subtype /Image /Width ${p.width} /Height ${p.height} ${declare(p)} /Length ${p.data.size} >>\nstream\n`,
       p.data,
       "\nendstream",
     );
@@ -164,7 +177,9 @@ export async function isBlackAndWhiteScan(file: Blob, password: string | undefin
     let plain = 0;
     for (let i = 0; i < count; i++) {
       signal.throwIfAborted();
-      if (looksBlackAndWhite(await render(doc, 1 + Math.floor(((i + 0.5) * doc.numPages) / count), 100))) plain++;
+      const page = await doc.getPage(1 + Math.floor(((i + 0.5) * doc.numPages) / count));
+      if (looksBlackAndWhite(await render(page, 100))) plain++;
+      page.cleanup();
     }
     return plain >= count * 0.75; // a colour cover or a few plates do not change the answer
   } finally {
@@ -172,11 +187,14 @@ export async function isBlackAndWhiteScan(file: Blob, password: string | undefin
   }
 }
 
-/** Uses the sharpest level that a few sample pages suggest will meet the target. */
+/**
+ * "Balanced" uses the sharpest level that a few sample pages suggest will meet the target;
+ * "sharp" and "small" go straight to one end of the scale.
+ */
 export async function toPictures(
   file: Blob,
   target: number,
-  { gray, password }: { gray: boolean; password?: string },
+  { gray, password, quality }: { gray: boolean; password?: string; quality: Quality },
   signal: AbortSignal,
   onProgress: (page: number, total: number) => void,
 ): Promise<{ blob: Blob; pages: number }> {
@@ -184,10 +202,9 @@ export async function toPictures(
   try {
     const doc = await pdf.doc;
     const total = doc.numPages;
-    const count = Math.min(7, total);
-    // The sharpest level that a few sample pages suggest will meet the target.
-    let low = 0;
-    let high = LEVELS.length - 1;
+    const count = Math.min(5, total);
+    let low = quality === "small" ? LEVELS.length - 1 : 0;
+    let high = quality === "sharp" ? 0 : LEVELS.length - 1;
     while (low < high) {
       const mid = (low + high) >> 1;
       let bytes = 0;
@@ -199,12 +216,35 @@ export async function toPictures(
       else low = mid + 1;
     }
     const level = LEVELS[low];
-    const pictures: Picture[] = [];
-    for (let n = 1; n <= total; n++) {
-      signal.throwIfAborted();
-      pictures.push(await draw(doc, n, level, gray));
-      onProgress(n, total);
-    }
+
+    // Several pages at once, each lane with its own reader so their scans decode side by side.
+    const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8;
+    const cores = navigator.hardwareConcurrency || 2;
+    // With fewer than four cores, side by side only gets in its own way.
+    const lanes = cores < 4 ? 1 : Math.min(total, memory <= 4 || cores < 6 ? 2 : 3);
+    const pictures: Picture[] = new Array(total);
+    let next = 0;
+    let finished = 0;
+    let failed = false;
+    await Promise.all(
+      Array.from({ length: lanes }, async (_, lane) => {
+        const own = lane ? await open(file, password) : pdf;
+        try {
+          const reader = await own.doc;
+          while (next < total && !failed) {
+            signal.throwIfAborted();
+            const i = next++;
+            pictures[i] = await draw(reader, i + 1, level, gray);
+            onProgress(++finished, total);
+          }
+        } catch (error) {
+          failed = true; // the other lanes stop after their current page
+          throw error;
+        } finally {
+          if (lane) own.close();
+        }
+      }),
+    );
     return { blob: assemble(pictures), pages: total };
   } finally {
     pdf.close();

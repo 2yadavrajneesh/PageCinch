@@ -5,7 +5,14 @@ export function formatBytes(bytes: number): string {
   return `${mb.toFixed(mb < 10 ? 1 : 0)} MB`;
 }
 
-export const outputName = (name: string) => `${name.replace(/\.pdf$/i, "")}-cinched.pdf`;
+/** The download name without ".pdf": the one typed in, or one made from the original's. */
+export const defaultName = (file: string, kept?: boolean) => `${file.replace(/\.pdf$/i, "")}${kept ? "" : "-cinched"}`;
+
+export function downloadName(job: { file: File; kept?: boolean; name?: string }) {
+  // Characters that file systems refuse are dropped.
+  const typed = job.name?.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "").replace(/\.pdf$/i, "").trim();
+  return `${typed || defaultName(job.file.name, job.kept)}.pdf`;
+}
 
 export function formatTimeLeft(seconds: number) {
   if (seconds < 10) return "A few seconds left";

@@ -8,7 +8,7 @@ import { formatBytes } from "@/lib/format";
 import { isBlackAndWhiteScan, toPictures } from "@/lib/pictures";
 import { progressTracker } from "@/lib/progress";
 import { forget, restore, save } from "@/lib/store";
-import { targetBytes, type Job, type Settings } from "@/lib/types";
+import { targetBytes, type Job, type Quality, type Settings } from "@/lib/types";
 
 let engineLoaded = false; // after the first run the engine comes from the browser cache
 
@@ -58,6 +58,7 @@ export function useQueue(settings: Settings, onStorageFull: () => void) {
     patch(id, { status: "working", pass: 1, page: 0, total: 0, progress: 0, secondsLeft: undefined, loading: !engineLoaded, sampling: false, note: "", detail: undefined });
     let track = progressTracker();
     let tried = 1;
+    let quality: Quality = "balanced"; // the choice applies to image PDFs only
     const squeeze = () =>
       compress(job.file, target, { exact: settings.exact, gray: settings.gray, password: job.password }, abort.signal, (pass, page, total, left) => {
         engineLoaded = true;
@@ -70,7 +71,7 @@ export function useQueue(settings: Settings, onStorageFull: () => void) {
         patch(id, { loading: false, sampling: true });
       });
     const redraw = () =>
-      toPictures(job.file, target, { gray: settings.gray, password: job.password }, abort.signal, (page, total) =>
+      toPictures(job.file, target, { gray: settings.gray, password: job.password, quality }, abort.signal, (page, total) =>
         patch(id, { page, total, loading: false, ...track(1, page, total, 1) }),
       ).then((r) => ({ type: "done" as const, damaged: false, ...r }));
     let pictured = !!job.asPictures;
@@ -81,6 +82,13 @@ export function useQueue(settings: Settings, onStorageFull: () => void) {
       abort.signal.throwIfAborted();
       if (kind) patch(id, { kind });
       textOnly = kind === "text";
+      if (kind === "image") quality = settings.quality ?? "balanced";
+      // Asking for the sharpest or smallest result means choosing the picture setting directly.
+      if (quality !== "balanced") {
+        patch(id, { loading: false, sampling: true });
+        pictured = true;
+        return redraw();
+      }
       // The engine turns black-and-white scans into blurry greys, so these are redrawn from the start.
       if (kind === "image" && (await isBlackAndWhiteScan(job.file, job.password, abort.signal).catch(() => false))) {
         patch(id, { loading: false, sampling: true });
@@ -105,7 +113,10 @@ export function useQueue(settings: Settings, onStorageFull: () => void) {
       pictured = true;
       return second;
     };
-    if (job.asPictures) patch(id, { loading: false, sampling: true });
+    if (job.asPictures) {
+      patch(id, { loading: false, sampling: true });
+      if (job.kind === "image") quality = settings.quality ?? "balanced";
+    }
     (job.asPictures ? redraw() : auto())
       .then((result) => {
         if (result.type === "password")
@@ -118,7 +129,7 @@ export function useQueue(settings: Settings, onStorageFull: () => void) {
             (pictured
               ? "Saving the pages as pictures would make this file bigger, so your original is kept."
               : `Normal compression only made this file bigger (${formatBytes(result.blob.size)}), so your original is kept.`),
-          !kept && blob.size > target &&
+          !kept && quality === "balanced" && blob.size > target &&
             (pictured ? "This missed the goal. It is the smallest picture setting."
               : textOnly ? "This PDF is mostly text, so there is little to shrink."
               : settings.exact ? "Your goal is out of reach. This is the smallest result." : "This missed the goal. Turn on exact matching to get closer."),
@@ -141,6 +152,12 @@ export function useQueue(settings: Settings, onStorageFull: () => void) {
 
   const release = (job: Job) => job.url && URL.revokeObjectURL(job.url);
   const fresh: Partial<Job> = { status: "waiting", blob: undefined, url: undefined, kept: false, note: "", detail: undefined, asPictures: false };
+
+  const rename = (id: string, name: string) => {
+    patch(id, { name });
+    const job = jobs.find((j) => j.id === id);
+    if (job && !job.password) keep({ ...job, name });
+  };
 
   const add = (files: Iterable<File>) => {
     const added: Job[] = Array.from(files)
@@ -186,5 +203,5 @@ export function useQueue(settings: Settings, onStorageFull: () => void) {
 
   const unlock = (id: string, password: string) => patch(id, { status: "waiting", password, note: "" });
 
-  return { jobs, ready, running: running.length > 0, add, remove, start, cancel, clear, unlock, patch };
+  return { jobs, ready, running: running.length > 0, add, remove, start, cancel, clear, unlock, rename, patch };
 }

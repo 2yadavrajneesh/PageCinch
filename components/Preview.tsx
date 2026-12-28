@@ -55,7 +55,7 @@ type PaneProps = {
   doc?: PDFDocumentProxy;
   page: number;
   empty: string;
-  zoom: boolean;
+  zoom: number;
   spot: string;
   onZoom: () => void;
   onMove: (e: PointerEvent<HTMLDivElement>) => void;
@@ -97,8 +97,8 @@ function Pane({ title, doc, page, empty, zoom, spot, onZoom, onMove, active }: P
   return (
     <figure className={active ? "active" : ""}>
       <figcaption>{title}</figcaption>
-      <div className={`sheet ${zoom ? "zoomed" : ""}`} onPointerMove={onMove} onClick={onZoom}>
-        <div ref={holder} hidden={!current || current.failed} style={{ ["--spot" as string]: spot }} />
+      <div className={`sheet ${zoom > 1 ? "zoomed" : ""}`} onPointerMove={onMove} onClick={onZoom}>
+        <div ref={holder} hidden={!current || current.failed} style={{ ["--spot" as string]: spot, ["--zoom" as string]: zoom }} />
         {(!current || current.failed) && <p>{current?.failed ? "This page cannot be previewed" : empty}</p>}
       </div>
     </figure>
@@ -108,12 +108,21 @@ function Pane({ title, doc, page, empty, zoom, spot, onZoom, onMove, active }: P
 /** The same page before and after, so quality can be judged before downloading. */
 export function Preview({ job, onChange }: { job: Job; onChange: (change: Partial<Job>) => void }) {
   const [page, setPage] = useState(1);
-  const [zoom, setZoom] = useState(false);
+  const [zoom, setZoom] = useState(1);
   const [spot, setSpot] = useState("50% 50%");
   const output = job.status === "done" && !job.kept ? job.blob : undefined;
   // Narrow screens show one side at a time: the new result as soon as there is one.
   const [view, setView] = useState<"before" | "after">("before");
   useEffect(() => setView(output ? "after" : "before"), [output]);
+  // The slider lays the two on top of each other: original left of the handle, compressed right.
+  const [slider, setSlider] = useState(false);
+  const [split, setSplit] = useState(50);
+  const sliding = slider && !!output;
+  const drag = (e: PointerEvent<HTMLDivElement>) => {
+    if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+    const box = e.currentTarget.parentElement!.getBoundingClientRect();
+    setSplit(Math.min(Math.max(((e.clientX - box.left) / box.width) * 100, 0), 100));
+  };
 
   const before = usePdf(job.status === "password" ? undefined : job.file, job.password, () =>
     onChange({ status: "password", note: job.password ? "That password did not work." : "This PDF is locked." }),
@@ -133,7 +142,7 @@ export function Preview({ job, onChange }: { job: Job; onChange: (change: Partia
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
       if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-      if ((e.target as Element).closest?.("input, textarea, select, dialog, [popover]")) return;
+      if ((e.target as Element).closest?.("input, textarea, select, dialog, [popover], [role=slider]")) return;
       e.preventDefault();
       setPage((p) => Math.min(Math.max(p + (e.key === "ArrowRight" ? 1 : -1), 1), pages));
     };
@@ -142,23 +151,24 @@ export function Preview({ job, onChange }: { job: Job; onChange: (change: Partia
   }, [pages]);
 
   const pan = (e: PointerEvent<HTMLDivElement>) => {
-    if (!zoom) return;
+    if (zoom === 1) return;
     const box = e.currentTarget.getBoundingClientRect();
     setSpot(`${((e.clientX - box.left) / box.width) * 100}% ${((e.clientY - box.top) / box.height) * 100}%`);
   };
-  const shared = { page, zoom, spot, onMove: pan, onZoom: () => setZoom((z) => !z) };
+  const shared = { page, zoom, spot, onMove: pan, onZoom: () => setZoom((z) => (z > 1 ? 1 : 3)) };
 
   return (
     <section className="preview">
       <div className="tabs" role="group" aria-label="Preview side">
-        <button aria-pressed={view === "before"} onClick={() => setView("before")}>
+        <button aria-pressed={!sliding && view === "before"} onClick={() => { setSlider(false); setView("before"); }}>
           Original <small>{formatBytes(job.file.size)}</small>
         </button>
-        <button aria-pressed={view === "after"} onClick={() => setView("after")}>
+        <button aria-pressed={!sliding && view === "after"} onClick={() => { setSlider(false); setView("after"); }}>
           Compressed {job.status === "done" && job.blob && <small>{formatBytes(job.blob.size)}</small>}
         </button>
+        <button aria-pressed={sliding} disabled={!output} onClick={() => setSlider(true)}>Slider</button>
       </div>
-      <div className="panes">
+      <div className={`panes ${sliding ? "sliding" : ""}`} style={{ ["--split" as string]: `${split}%` }}>
         <Pane title="Original" active={view === "before"} doc={before.doc} {...shared}
           empty={job.status === "password" ? "No preview" : before.failed ? "This file cannot be previewed" : "Drawing page…"} />
         <Pane title="Compressed" active={view === "after"} doc={after.doc} {...shared}
@@ -167,6 +177,26 @@ export function Preview({ job, onChange }: { job: Job; onChange: (change: Partia
               : output ? (after.failed ? "This file cannot be previewed" : "Drawing page…")
               : job.status === "working" ? "Compressing…" : "Compress to compare"
           } />
+        {sliding && (
+          <>
+            <span className="tag left">Original</span>
+            <span className="tag right">Compressed</span>
+            <div className="divider" role="slider" tabIndex={0} aria-label="Compare before and after"
+              aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(split)}
+              onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)} onPointerMove={drag}
+              onKeyDown={(e) => {
+                const step = e.key === "ArrowLeft" ? -5 : e.key === "ArrowRight" ? 5 : 0;
+                if (step) setSplit((s) => Math.min(Math.max(s + step, 0), 100));
+              }}>
+              <span>‹ ›</span>
+            </div>
+          </>
+        )}
+        <div className="tools">
+          <button className="btn" aria-label="Zoom out" disabled={zoom <= 1} onClick={() => setZoom((z) => Math.max(z - 1, 1))}>−</button>
+          <button className="btn" aria-label="Zoom in" disabled={zoom >= 6 || !before.doc} onClick={() => setZoom((z) => Math.min(z + 1, 6))}>+</button>
+          {output && <button className="btn compare" aria-pressed={slider} onClick={() => setSlider(!slider)}>Slider</button>}
+        </div>
       </div>
       <div className="pager">
         <button className="btn" disabled={page <= 1} onClick={() => setPage(page - 1)} aria-label="Previous page">‹</button>
@@ -178,7 +208,7 @@ export function Preview({ job, onChange }: { job: Job; onChange: (change: Partia
           {pages ? `of ${pages}` : ""}
         </form>
         <button className="btn" disabled={!pages || page >= pages} onClick={() => setPage(page + 1)} aria-label="Next page">›</button>
-        <small>Click a page to zoom</small>
+        <small>{zoom > 1 ? "Move over the page to look around" : "Click a page to zoom"}</small>
       </div>
     </section>
   );

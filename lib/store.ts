@@ -1,7 +1,7 @@
 // Keeps files and results in this browser for 24 hours, so a refresh does not lose them.
 import type { Job } from "./types";
 
-type Saved = Pick<Job, "id" | "file" | "addedAt" | "pages" | "blob" | "kept" | "note">;
+type Saved = Pick<Job, "id" | "file" | "addedAt" | "pages" | "blob" | "kept" | "note" | "name">;
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -20,8 +20,8 @@ function run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRe
 }
 
 /** Passwords are never saved. */
-export const save = ({ id, file, addedAt, pages, blob, kept, note }: Job) =>
-  run("readwrite", (s) => s.put({ id, file, addedAt, pages, blob, kept, note } satisfies Saved));
+export const save = ({ id, file, addedAt, pages, blob, kept, note, name }: Job) =>
+  run("readwrite", (s) => s.put({ id, file, addedAt, pages, blob, kept, note, name } satisfies Saved));
 
 export const forget = (id: string) => run("readwrite", (s) => s.delete(id));
 

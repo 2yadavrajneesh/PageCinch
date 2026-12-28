@@ -99,7 +99,7 @@ figcaption { font-weight: 650; }
 .sheet { position: relative; flex: 1; min-height: 0; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius); background: var(--muted); cursor: zoom-in; }
 .sheet.zoomed { cursor: zoom-out; touch-action: none; }
 .sheet canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
-.sheet.zoomed canvas { transform: scale(3); }
+.sheet.zoomed canvas { transform: scale(var(--zoom)); }
 .sheet p { position: absolute; inset: 0; display: grid; place-items: center; padding: 8px; text-align: center; color: var(--muted-foreground); }
 .pager { display: flex; align-items: center; justify-content: center; gap: 10px; font-variant-numeric: tabular-nums; }
 .btn.install { display: inline-flex; align-items: center; gap: 6px; }
@@ -113,6 +113,25 @@ figcaption { font-weight: 650; }
 .kind { font-size: 0.8rem; color: var(--muted-foreground); text-align: center; }
 .pictures { display: flex; flex-direction: column; gap: 4px; }
 .pictures small { color: var(--muted-foreground); font-size: 0.8rem; }
+.panes { position: relative; }
+.tools { position: absolute; z-index: 2; right: 8px; bottom: 8px; display: flex; gap: 4px; }
+.tools .btn { min-width: 34px; height: 34px; padding: 0 10px; background: var(--card); box-shadow: 0 1px 4px #0002; }
+.tools .btn[aria-pressed=true] { background: var(--accent); border-color: var(--primary); color: var(--accent-foreground); }
+.panes.sliding { grid-template-columns: minmax(0, 1fr); }
+.panes.sliding figure { display: flex; grid-area: 1 / 1; }
+.panes.sliding figcaption { display: none; }
+.panes.sliding figure:nth-of-type(2) .sheet { clip-path: inset(0 0 0 var(--split)); }
+.divider { position: absolute; z-index: 1; top: 0; bottom: 0; left: var(--split); width: 36px; translate: -50% 0; cursor: ew-resize; touch-action: none; display: grid; place-items: center; }
+.divider::before { content: ""; position: absolute; top: 0; bottom: 0; left: calc(50% - 1px); width: 2px; background: var(--primary); }
+.divider span { position: relative; padding: 4px 7px; border-radius: 999px; background: var(--primary); color: var(--background); font-weight: 700; white-space: nowrap; }
+.tag { position: absolute; z-index: 1; top: 8px; padding: 2px 8px; border-radius: 999px; background: var(--card); box-shadow: 0 1px 4px #0002; font-size: 0.75rem; font-weight: 650; }
+.tag.left { left: 8px; }
+.tag.right { right: 8px; }
+.quality { margin-bottom: 10px; }
+.quality .switch { width: 100%; grid-template-columns: repeat(3, 1fr); }
+.quality small { display: block; margin-top: 4px; font-size: 0.75rem; color: var(--muted-foreground); text-align: center; }
+.rename { display: flex; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--muted-foreground); }
+.rename input { flex: 1; min-width: 0; height: 36px; padding: 0 8px; font-size: 16px; color: var(--foreground); border: 1px solid var(--input); border-radius: var(--radius); background: var(--card); }
 .pager form { display: flex; align-items: center; gap: 6px; }
 .pager input { height: 32px; padding: 0 4px; text-align: center; font-size: 16px; border: 1px solid var(--input); border-radius: var(--radius); background: var(--card); }
 
@@ -172,7 +191,7 @@ progress { width: 100%; accent-color: var(--primary); }
 
   main { padding: 8px 12px; gap: 8px; }
   .stage-head, figcaption, .pager small { display: none; }
-  .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 999px; background: var(--muted); }
+  .tabs { display: grid; grid-template-columns: 1fr 1fr auto; gap: 4px; padding: 4px; border-radius: 999px; background: var(--muted); }
   .tabs button { height: 34px; border-radius: 999px; font-weight: 650; white-space: nowrap; }
   .tabs button[aria-pressed=true] { background: var(--card); box-shadow: 0 1px 3px #0002; }
   .panes { grid-template-columns: minmax(0, 1fr); }
@@ -191,6 +210,17 @@ progress { width: 100%; accent-color: var(--primary); }
   .panel.open fieldset { margin-top: 8px; }
   .presets { margin: 6px 0 0; }
   .presets .btn { height: 44px; }
+  .tabs button { padding: 0 8px; }
+  .tabs button small { display: none; }
+  .tools { top: 8px; bottom: auto; }
+  .tools .compare { display: none; }
+  .tag.right { top: auto; bottom: 62px; }
+  .quality { margin: 6px 0 0; }
+  .quality small { display: none; }
+  .quality .switch button { height: 32px; }
+  .outcome > .rename { flex-basis: 100%; }
+  /* With a result to look at, the choices wait behind "More" so the page stays large. */
+  .panel.done:not(.open) :is(.presets, .quality) { display: none; }
   .outcome > .detail, .outcome > .pictures, .outcome > .kind { flex-basis: 100%; }
   fieldset { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
   .switch { grid-column: 1 / -1; }

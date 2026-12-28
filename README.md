@@ -18,6 +18,9 @@ Built with Next.js and [Ghostscript WebAssembly](https://github.com/okathira/gho
 
 - Detects image PDFs (scans, photos) and, when normal compression falls short, redraws their pages as images. PDFs with text keep their text.
 
+- For image PDFs: Sharp, Balanced or Smallest; black-and-white pages are stored with fax (Group 4) coding.
+- Rename before download, zoom buttons and a before/after slider.
+
 ## Run
 ```bash
 npm install

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { formatBytes, formatTimeLeft, outputName } from "@/lib/format";
+import { defaultName, downloadName, formatBytes, formatTimeLeft } from "@/lib/format";
 import { DEFAULTS, targetBytes, type Job, type Settings } from "@/lib/types";
 import { Share } from "./Share";
 
@@ -22,7 +22,14 @@ type Props = {
   onCancel: () => void;
   onUnlock: (password: string) => void;
   onPictures: () => void;
+  onRename: (name: string) => void;
 };
+
+const QUALITIES = [
+  { value: "sharp", label: "Sharp", hint: "Sharpest pages. The size goal is not used." },
+  { value: "balanced", label: "Balanced", hint: "The sharpest that fits your goal." },
+  { value: "small", label: "Smallest", hint: "Smallest file. The size goal is not used." },
+] as const;
 
 const KINDS = {
   image: "Image PDF (scans or photos)",
@@ -30,7 +37,7 @@ const KINDS = {
   mixed: "Text and images. Text stays selectable.",
 };
 
-export function Panel({ job, settings, onSettings, running, others, onStart, onCancel, onUnlock, onPictures }: Props) {
+export function Panel({ job, settings, onSettings, running, others, onStart, onCancel, onUnlock, onPictures, onRename }: Props) {
   const [password, setPassword] = useState("");
   const [open, setOpen] = useState(false); // all options, on phones only
   const target = targetBytes(settings, job.file.size);
@@ -39,7 +46,7 @@ export function Panel({ job, settings, onSettings, running, others, onStart, onC
   const usable = target > 0 && job.status !== "password";
 
   return (
-    <div className={`panel ${open ? "open" : ""}`}>
+    <div className={`panel ${open ? "open" : ""} ${done ? "done" : ""}`}>
       <div className="controls">
         <div className="quick">
           {!open && (settings.goal === "percent" || PRESETS.some((p) => p.mb === settings.targetMB) ? (
@@ -70,6 +77,17 @@ export function Panel({ job, settings, onSettings, running, others, onStart, onC
             </button>
           ))}
         </div>
+        {job.kind === "image" && (
+          <div className="quality">
+            <div className="switch" role="group" aria-label="Picture quality">
+              {QUALITIES.map(({ value, label }) => (
+                <button key={value} disabled={running} aria-pressed={(settings.quality ?? "balanced") === value}
+                  onClick={() => onSettings({ quality: value })}>{label}</button>
+              ))}
+            </div>
+            <small>{QUALITIES.find((q) => q.value === (settings.quality ?? "balanced"))!.hint}</small>
+          </div>
+        )}
         <fieldset disabled={running}>
           <div className="switch" role="group" aria-label="Set the goal by">
             <button aria-pressed={settings.goal === "percent"} onClick={() => onSettings({ goal: "percent" })}>By percent</button>
@@ -161,8 +179,14 @@ export function Panel({ job, settings, onSettings, running, others, onStart, onC
           <>
             {done && (
               <>
-                <a className="btn primary" href={job.url} download={job.kept ? job.file.name : outputName(job.file.name)}>Download</a>
-                <Share key={job.url} blob={job.blob!} name={job.kept ? job.file.name : outputName(job.file.name)} />
+                <label className="rename">
+                  <span>File name</span>
+                  <input type="text" value={job.name ?? defaultName(job.file.name, job.kept)} spellCheck={false} maxLength={150}
+                    onChange={(e) => onRename(e.target.value)} />
+                  <span>.pdf</span>
+                </label>
+                <a className="btn primary" href={job.url} download={downloadName(job)}>Download</a>
+                <Share key={job.url} blob={job.blob!} name={downloadName(job)} />
               </>
             )}
             <button className={`btn ${done ? "" : "primary"}`} disabled={!usable} onClick={() => { setOpen(false); onStart(false); }}>
