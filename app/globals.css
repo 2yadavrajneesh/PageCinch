@@ -105,7 +105,8 @@ figcaption { font-weight: 650; }
 .btn.install { display: inline-flex; align-items: center; gap: 6px; }
 .pager .btn { height: 32px; }
 .presets { display: flex; gap: 6px; margin-bottom: 10px; }
-.presets .btn { flex: 1; min-width: 0; padding: 0 4px; font-size: 0.8rem; white-space: nowrap; }
+.presets .btn { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; min-width: 0; height: 48px; padding: 0 4px; line-height: 1.25; font-size: 0.9rem; white-space: nowrap; }
+.presets small { font-size: 0.7rem; font-weight: 500; color: var(--muted-foreground); }
 .presets .btn[aria-pressed=true] { background: var(--accent); border-color: var(--primary); color: var(--accent-foreground); }
 .detail { font-size: 0.8rem; color: var(--muted-foreground); overflow-wrap: anywhere; }
 .detail summary { cursor: pointer; }
@@ -188,7 +189,7 @@ progress { width: 100%; accent-color: var(--primary); }
   .panel:not(.open) fieldset { display: none; }
   .panel.open fieldset { margin-top: 8px; }
   .presets { margin: 6px 0 0; }
-  .presets .btn { height: 36px; }
+  .presets .btn { height: 44px; }
   .outcome > .detail, .outcome > .pictures { flex-basis: 100%; }
   fieldset { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
   .switch { grid-column: 1 / -1; }

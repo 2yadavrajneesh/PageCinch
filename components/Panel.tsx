@@ -7,9 +7,9 @@ import { Share } from "./Share";
 
 // Aimed a little under each limit, since sites count a megabyte differently.
 const PRESETS = [
-  { label: "Email 25 MB", mb: "24" },
-  { label: "Form 2 MB", mb: "1.9" },
-  { label: "Form 500 KB", mb: "0.47" },
+  { name: "Email", size: "25 MB", mb: "24" },
+  { name: "Form", size: "2 MB", mb: "1.9" },
+  { name: "Form", size: "500 KB", mb: "0.47" },
 ];
 
 type Props = {
@@ -57,9 +57,11 @@ export function Panel({ job, settings, onSettings, running, others, onStart, onC
           )}
         </div>
         <div className="presets" role="group" aria-label="Size presets">
-          {PRESETS.map(({ label, mb }) => (
+          {PRESETS.map(({ name, size, mb }) => (
             <button key={mb} className="btn" disabled={running} aria-pressed={settings.goal === "size" && settings.targetMB === mb}
-              onClick={() => onSettings({ goal: "size", targetMB: mb })}>{label}</button>
+              onClick={() => onSettings({ goal: "size", targetMB: mb })}>
+              <small>{name}</small> {size}
+            </button>
           ))}
         </div>
         <fieldset disabled={running}>
