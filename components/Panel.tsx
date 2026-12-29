@@ -45,12 +45,15 @@ export function Panel({ job, settings, onSettings, running, others, onStart, onC
   const done = job.status === "done" && job.blob;
   const saved = done ? Math.round((1 - job.blob!.size / job.file.size) * 100) : 0;
   const usable = target > 0 && job.status !== "password";
+  const quality = settings.quality ?? "balanced";
+  const unused = job.kind === "image" ? QUALITIES.find((q) => q.value === quality && q.value !== "balanced") : undefined;
+  const extras = [settings.gray && "black and white", settings.exact && "exact goal"].filter(Boolean).join(", ");
 
   return (
     <div className={`panel ${open ? "open" : ""} ${done ? "done" : ""}`} inert={inert}>
       <div className="controls">
         <div className="quick">
-          {!open && (settings.goal === "percent" || PRESETS.some((p) => p.mb === settings.targetMB) ? (
+          {!open && (settings.goal === "percent" ? (
             [25, 50, 75].map((p) => (
               <button key={p} className="btn" disabled={running} aria-pressed={settings.goal === "percent" && settings.percent === p}
                 onClick={() => onSettings({ goal: "percent", percent: p })}>{p}%</button>
@@ -78,71 +81,74 @@ export function Panel({ job, settings, onSettings, running, others, onStart, onC
             </button>
           )}
         </div>
-        <div className="presets" role="group" aria-label="Size presets">
-          {PRESETS.map(({ name, size, mb }) => (
-            <button key={mb} className="btn" disabled={running} aria-pressed={settings.goal === "size" && settings.targetMB === mb}
-              onClick={() => onSettings({ goal: "size", targetMB: mb })}>
-              <small>{name}</small> {size}
-            </button>
-          ))}
-        </div>
-        {job.kind === "image" && (
-          <div className="quality">
-            <div className="switch" role="group" aria-label="Picture quality">
-              {QUALITIES.map(({ value, label }) => (
-                <button key={value} disabled={running} aria-pressed={(settings.quality ?? "balanced") === value}
-                  onClick={() => onSettings({ quality: value })}>{label}</button>
-              ))}
-            </div>
-            <small>{QUALITIES.find((q) => q.value === (settings.quality ?? "balanced"))!.hint}</small>
-          </div>
-        )}
-        <fieldset disabled={running}>
-          <div className="switch" role="group" aria-label="Set the goal by">
-            <button aria-pressed={settings.goal === "percent"} onClick={() => onSettings({ goal: "percent" })}>By percent</button>
-            <button aria-pressed={settings.goal === "size"} onClick={() => onSettings({ goal: "size" })}>By size</button>
-          </div>
-
+        <fieldset className="basic" disabled={running}>
           {settings.goal === "percent" ? (
             <>
               <label className="big" htmlFor="percent">{settings.percent}% <span>smaller</span></label>
               <input id="percent" type="range" min="10" max="90" step="5" value={settings.percent}
                 onChange={(e) => onSettings({ percent: Number(e.target.value) })} />
-              <div className="chips">
-                {[25, 50, 75].map((p) => (
-                  <button key={p} aria-pressed={settings.percent === p} onClick={() => onSettings({ percent: p })}>{p}%</button>
-                ))}
-              </div>
             </>
           ) : (
-            <label className="big size">
-              Under
-              <input type="number" min="0.1" step="any" value={settings.targetMB} onChange={(e) => onSettings({ targetMB: e.target.value })} />
-              MB
-            </label>
+            <p className="big">{settings.targetMB || "?"} MB <span>or less</span></p>
           )}
-
           <p className="goal">
-            {target >= job.file.size ? `Already under ${formatBytes(target)}` : (
-              <><span className="wide">Goal: </span>{formatBytes(target)} or less<span className="wide">, from {formatBytes(job.file.size)}</span></>
-            )}
+            {unused ? `${unused.label} quality does not use this goal.`
+              : target >= job.file.size ? `Already under ${formatBytes(target)}`
+              : `${formatBytes(job.file.size)} → ${formatBytes(target)} or less`}
           </p>
+          {settings.goal === "size" && (
+            <button type="button" className="link" onClick={() => onSettings({ goal: "percent" })}>Use percent instead</button>
+          )}
+          {!open && extras && <p className="goal">Also on: {extras}</p>}
+        </fieldset>
+
+        <div className="toggle">
+          <button className="btn" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Fewer options ▴" : "More options ▾"}</button>
+          {open && (
+            <button className="btn reset" disabled={running} onClick={() => onSettings(DEFAULTS)} aria-label="Reset to default" title="Reset to default">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+                <path d="M3 3v5h5" />
+              </svg>
+            </button>
+          )}
+        </div>
+
+        <fieldset className="extra" disabled={running}>
+          <div className="presets" role="group" aria-label="Size presets">
+            {PRESETS.map(({ name, size, mb }) => (
+              <button key={mb} className="btn" aria-pressed={settings.goal === "size" && settings.targetMB === mb}
+                onClick={() => onSettings({ goal: "size", targetMB: mb })}>
+                <small>{name}</small> {size}
+              </button>
+            ))}
+          </div>
+          <label className="custom">
+            Other limit
+            <input type="number" min="0.1" step="any" value={settings.goal === "size" ? settings.targetMB : ""} placeholder="e.g. 10"
+              onChange={(e) => onSettings({ goal: "size", targetMB: e.target.value })} />
+            MB
+          </label>
+          {job.kind === "image" && (
+            <div className="switch quality" role="group" aria-label="Picture quality">
+              {QUALITIES.map(({ value, label, hint }) => (
+                <button type="button" key={value} title={hint} aria-pressed={quality === value} onClick={() => onSettings({ quality: value })}>{label}</button>
+              ))}
+            </div>
+          )}
           <label className="check">
             <input type="checkbox" checked={settings.gray} onChange={(e) => onSettings({ gray: e.target.checked })} />
             Black and white
           </label>
           <label className="check">
             <input type="checkbox" checked={settings.exact} onChange={(e) => onSettings({ exact: e.target.checked })} />
-            <span>
-              <span className="wide">Match the goal exactly <small>(slower, several tries)</small></span>
-              <span className="narrow">Exact goal</span>
-            </span>
+            <span title="Slower: several tries">Exact goal</span>
           </label>
+          {job.kind && <p className="kind">{KINDS[job.kind]}</p>}
         </fieldset>
       </div>
 
       <div className="outcome">
-        {job.kind && !done && job.status !== "working" && <p className="kind">{KINDS[job.kind]}</p>}
         {done && (
           <div className="result">
             <b>{formatBytes(job.blob!.size)}</b>
