@@ -10,6 +10,7 @@ import { Confirm, type Question } from "./Confirm";
 import { DEFAULTS, MAX_FILES, type Settings } from "@/lib/types";
 import { Logo } from "./Logo";
 import { Panel } from "./Panel";
+import { ShrinkWrapLink } from "./ShrinkWrapLink";
 import { Preview } from "./Preview";
 import { ThemeToggle } from "./ThemeToggle";
 import { useQueue } from "./useQueue";
@@ -185,6 +186,7 @@ export function App() {
             </svg>
           </button>
         )}
+        <ShrinkWrapLink />
         <Install />
         <About />
         <ThemeToggle />

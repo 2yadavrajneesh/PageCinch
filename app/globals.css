@@ -270,6 +270,9 @@ progress { width: 100%; accent-color: var(--primary); }
 .theme .sun, .dark .theme .moon { display: none; }
 .dark .theme .sun { display: block; }
 header .gap { flex: 1; }
+.shrinkwrap { gap: 6px; }
+/* The smallest phones have no room for the logo beside the file name and buttons. */
+@media (max-width: 359px) { .shell:not(.empty) header > svg { display: none; } }
 .about-button { width: 38px; padding: 0; }
 .about-button:hover, header:has(.about:popover-open) .about-button { background: var(--accent); }
 .about { position: fixed; inset: 58px 12px auto auto; margin: 0; width: min(360px, 100% - 24px); max-height: calc(100dvh - 70px); overflow: auto; padding: 20px; border: 1px solid var(--border); border-radius: calc(var(--radius) + 4px); background: var(--card); color: var(--foreground); box-shadow: 0 12px 32px #0002; }
