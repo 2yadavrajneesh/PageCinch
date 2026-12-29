@@ -8,7 +8,7 @@ Built with Next.js and [Ghostscript WebAssembly](https://github.com/okathira/gho
 - Choose how much smaller (10-90%) or a size limit in MB; one quick try by default, or exact matching with several tries
 - Before and after view of any page, with zoom
 - Black and white option
-- Several files, compressed one by one; ZIP download
+- Up to 10 files at a time, compressed one by one; ZIP download
 - Files and results stay in the browser for 24 hours, so a refresh does not lose them (passwords are never stored)
 - Password-protected PDFs (the output has no password)
 

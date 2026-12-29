@@ -7,7 +7,7 @@ import { detectKind } from "@/lib/detect";
 import { About } from "./About";
 import { Install } from "./Install";
 import { Confirm, type Question } from "./Confirm";
-import { DEFAULTS, type Settings } from "@/lib/types";
+import { DEFAULTS, MAX_FILES, type Settings } from "@/lib/types";
 import { Logo } from "./Logo";
 import { Panel } from "./Panel";
 import { Preview } from "./Preview";
@@ -91,19 +91,24 @@ export function App() {
       title: "Remove this file?",
       text: `“${name}” and its compressed copy will be removed from this app. The file on your computer is not touched.`,
       action: "Remove",
-      run: () => remove(id),
+      run: () => { setMessage(""); remove(id); },
     });
   const askClear = () =>
     setQuestion({
       title: "Clear all files?",
       text: `${jobs.length === 1 ? "1 file" : `All ${jobs.length} files`} and any compressed copies will be removed from this app. Files on your computer are not touched.`,
       action: "Clear all",
-      run: clear,
+      run: () => { setMessage(""); clear(); },
     });
 
   const take = (files: FileList) => {
-    const added = add(files);
-    setMessage(added.length < files.length ? "Only PDF files can be added." : "");
+    const all = Array.from(files);
+    const pdfs = all.filter((f) => f.type === "application/pdf" || /\.pdf$/i.test(f.name));
+    const added = add(pdfs.slice(0, Math.max(MAX_FILES - jobs.length, 0)));
+    setMessage(
+      added.length < pdfs.length ? `Up to ${MAX_FILES} files at a time. ${pdfs.length - added.length} not added.`
+        : pdfs.length < all.length ? "Only PDF files can be added." : "",
+    );
     if (added[0]) {
       setSelected(added[0].id);
       setDrawer(false);
@@ -193,7 +198,7 @@ export function App() {
             <button className="drop" onClick={pick}>
               <Logo size={64} />
               <strong><span className="wide">Drop your PDFs here</span><span className="narrow">Add your PDFs</span></strong>
-              <span><span className="wide">Or click to choose.</span><span className="narrow">Tap to choose files.</span> They stay on your device and are never uploaded.</span>
+              <span><span className="wide">Or click to choose.</span><span className="narrow">Tap to choose files.</span> Up to {MAX_FILES} at a time. They stay on your device and are never uploaded.</span>
             </button>
           )}
           {message && <p className="note bad" role="alert">{message}</p>}
@@ -206,7 +211,9 @@ export function App() {
               <h2>Your files</h2>
               <button ref={closer} className="icon" onClick={shut} aria-label="Close file list">✕</button>
             </div>
-            <button className="btn add" onClick={pick}>+ Add PDFs</button>
+            <button className="btn add" onClick={pick} disabled={jobs.length >= MAX_FILES}>
+              {jobs.length >= MAX_FILES ? `${MAX_FILES} of ${MAX_FILES} files` : "+ Add PDFs"}
+            </button>
             <ul>
               {jobs.map((j) => (
                 <li key={j.id} className={j.id === current.id ? "on" : ""}>
@@ -226,7 +233,7 @@ export function App() {
             <div className="side">
               {done.length > 1 && <button className="btn" onClick={downloadZip} disabled={zipping}>{zipping ? "Zipping…" : "Download ZIP"}</button>}
               <button className="btn" onClick={askClear}>Clear all</button>
-              <small>Kept in this browser for 24 hours.</small>
+              <small>Up to {MAX_FILES} files. Kept for 24 hours.</small>
             </div>
           </aside>
 

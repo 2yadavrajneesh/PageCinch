@@ -1,4 +1,6 @@
 /** For image PDFs: as sharp as possible, fitted to the goal, or as small as possible. */
+export const MAX_FILES = 10;
+
 export type Quality = "sharp" | "balanced" | "small";
 
 export type Settings = { goal: "percent" | "size"; percent: number; targetMB: string; gray: boolean; exact: boolean; quality?: Quality };
