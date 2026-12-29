@@ -87,6 +87,11 @@ export function Panel({ job, settings, onSettings, running, others, onStart, onC
               <label className="big" htmlFor="percent">{settings.percent}% <span>smaller</span></label>
               <input id="percent" type="range" min="10" max="90" step="5" value={settings.percent}
                 onChange={(e) => onSettings({ percent: Number(e.target.value) })} />
+              <div className="chips" role="group" aria-label="Percent presets">
+                {[25, 50, 75].map((p) => (
+                  <button type="button" key={p} aria-pressed={settings.percent === p} onClick={() => onSettings({ percent: p })}>{p}%</button>
+                ))}
+              </div>
             </>
           ) : (
             <p className="big">{settings.targetMB || "?"} MB <span>or less</span></p>

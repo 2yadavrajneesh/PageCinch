@@ -149,6 +149,9 @@ fieldset { border: 0; padding: 0; min-width: 0; display: flex; flex-direction: c
 .big { font-size: 2.6rem; font-weight: 750; line-height: 1.1; }
 .big span { font-size: 1rem; font-weight: 500; color: var(--muted-foreground); }
 input[type=range] { width: 100%; accent-color: var(--primary); }
+.chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.chips button { height: 34px; border: 1px solid var(--border); border-radius: var(--radius); font-weight: 600; }
+.chips button[aria-pressed=true] { background: var(--primary); border-color: var(--primary); color: var(--primary-foreground); }
 .goal { color: var(--muted-foreground); font-size: .88rem; }
 .check { display: flex; align-items: center; gap: 8px; }
 .check input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--primary); }
