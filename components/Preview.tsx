@@ -1,7 +1,7 @@
 "use client";
 
 import type { PDFDocumentProxy } from "pdfjs-dist";
-import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import { formatBytes } from "@/lib/format";
 import type { Job } from "@/lib/types";
 
@@ -50,6 +50,23 @@ function usePdf(blob: Blob | undefined, password: string | undefined, onLocked?:
   return blob && state.blob === blob ? state : {};
 }
 
+type Spot = { x: number; y: number }; // the point the page is magnified around, 0 to 1
+const CENTRE: Spot = { x: 0.5, y: 0.5 };
+
+/** Keeps a magnified page over its frame, so it cannot be dragged out of sight. */
+function fit(spot: Spot, zoom: number, sheet: Element): Spot {
+  const canvas = sheet.querySelector("canvas");
+  const { clientWidth: width, clientHeight: height } = sheet;
+  if (zoom <= 1 || !canvas || !width || !height) return CENTRE;
+  const scale = Math.min(width / canvas.width, height / canvas.height);
+  const axis = (at: number, part: number) => {
+    if (zoom * part <= 1) return 0.5; // still narrower than the frame
+    const edge = (zoom * (1 - part)) / 2 / (zoom - 1);
+    return Math.min(Math.max(at, edge), 1 - edge);
+  };
+  return { x: axis(spot.x, (canvas.width * scale) / width), y: axis(spot.y, (canvas.height * scale) / height) };
+}
+
 type PaneProps = {
   title: string;
   doc?: PDFDocumentProxy;
@@ -58,11 +75,12 @@ type PaneProps = {
   size?: string;
   zoom: number;
   spot: string;
-  onZoom: () => void;
+  onZoom: (e: MouseEvent<HTMLDivElement>) => void;
+  onGrab: (e: PointerEvent<HTMLDivElement>) => void;
   onMove: (e: PointerEvent<HTMLDivElement>) => void;
 };
 
-function Pane({ title, size, doc, page, empty, zoom, spot, onZoom, onMove, active }: PaneProps & { active: boolean }) {
+function Pane({ title, size, doc, page, empty, zoom, spot, onZoom, onGrab, onMove, active }: PaneProps & { active: boolean }) {
   const holder = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState<{ doc: PDFDocumentProxy; page: number; failed?: boolean }>();
   const current = shown && shown.doc === doc && shown.page === page ? shown : undefined;
@@ -98,7 +116,7 @@ function Pane({ title, size, doc, page, empty, zoom, spot, onZoom, onMove, activ
   return (
     <figure className={active ? "active" : ""}>
       <figcaption>{title}{size && <small>{size}</small>}</figcaption>
-      <div className={`sheet ${zoom > 1 ? "zoomed" : ""}`} onPointerMove={onMove} onClick={onZoom}>
+      <div className={`sheet ${zoom > 1 ? "zoomed" : ""}`} onPointerDown={onGrab} onPointerMove={onMove} onClick={onZoom}>
         <div ref={holder} hidden={!current || current.failed} style={{ ["--spot" as string]: spot, ["--zoom" as string]: zoom }} />
         {(!current || current.failed) && <p>{current?.failed ? "This page cannot be previewed" : empty}</p>}
       </div>
@@ -110,7 +128,9 @@ function Pane({ title, size, doc, page, empty, zoom, spot, onZoom, onMove, activ
 export function Preview({ job, onChange }: { job: Job; onChange: (change: Partial<Job>) => void }) {
   const [page, setPage] = useState(1);
   const [zoom, setZoom] = useState(1);
-  const [spot, setSpot] = useState("50% 50%");
+  const [spot, setSpot] = useState<Spot>(CENTRE);
+  const panes = useRef<HTMLDivElement>(null);
+  const grip = useRef({ x: 0, y: 0, moved: false });
   const output = job.status === "done" && !job.kept ? job.blob : undefined;
   // Narrow screens show one side at a time: the new result as soon as there is one.
   const [view, setView] = useState<"before" | "after">("before");
@@ -151,12 +171,34 @@ export function Preview({ job, onChange }: { job: Job; onChange: (change: Partia
     return () => window.removeEventListener("keydown", onKey);
   }, [pages]);
 
-  const pan = (e: PointerEvent<HTMLDivElement>) => {
-    if (zoom === 1) return;
-    const box = e.currentTarget.getBoundingClientRect();
-    setSpot(`${((e.clientX - box.left) / box.width) * 100}% ${((e.clientY - box.top) / box.height) * 100}%`);
+  // A magnified page moves only while it is dragged, so the mouse is free for the slider.
+  const grab = (e: PointerEvent<HTMLDivElement>) => {
+    grip.current = { x: e.clientX, y: e.clientY, moved: false };
+    if (zoom > 1) e.currentTarget.setPointerCapture(e.pointerId);
   };
-  const shared = { page, zoom, spot, onMove: pan, onZoom: () => setZoom((z) => (z > 1 ? 1 : 3)) };
+  const pan = (e: PointerEvent<HTMLDivElement>) => {
+    const sheet = e.currentTarget;
+    if (zoom === 1 || !sheet.hasPointerCapture(e.pointerId)) return;
+    const dx = e.clientX - grip.current.x;
+    const dy = e.clientY - grip.current.y;
+    if (!grip.current.moved && Math.hypot(dx, dy) < 4) return; // a click, not a drag
+    grip.current = { x: e.clientX, y: e.clientY, moved: true };
+    setSpot((s) => fit({ x: s.x - dx / sheet.clientWidth / (zoom - 1), y: s.y - dy / sheet.clientHeight / (zoom - 1) }, zoom, sheet));
+  };
+  const click = (e: MouseEvent<HTMLDivElement>) => {
+    if (grip.current.moved) return;
+    if (zoom > 1) return setZoom(1);
+    const box = e.currentTarget.getBoundingClientRect();
+    setSpot(fit({ x: (e.clientX - box.left) / box.width, y: (e.clientY - box.top) / box.height }, 3, e.currentTarget));
+    setZoom(3);
+  };
+  // The buttons change the zoom too, so bring the page back inside its frame.
+  useEffect(() => {
+    const sheet = Array.from(panes.current?.querySelectorAll(".sheet") ?? []).find((s) => s.clientWidth && s.querySelector("canvas"));
+    if (zoom === 1) setSpot(CENTRE);
+    else if (sheet) setSpot((s) => fit(s, zoom, sheet));
+  }, [zoom]);
+  const shared = { page, zoom, spot: `${spot.x * 100}% ${spot.y * 100}%`, onGrab: grab, onMove: pan, onZoom: click };
 
   return (
     <section className="preview">
@@ -175,7 +217,7 @@ export function Preview({ job, onChange }: { job: Job; onChange: (change: Partia
           </button>
         </div>
       )}
-      <div className={`panes ${sliding ? "sliding" : ""}`} style={{ ["--split" as string]: `${split}%` }}>
+      <div ref={panes} className={`panes ${sliding ? "sliding" : ""}`} style={{ ["--split" as string]: `${split}%` }}>
         <Pane title="Original" size={formatBytes(job.file.size)} active={view === "before"} doc={before.doc} {...shared}
           empty={job.status === "password" ? "No preview" : before.failed ? "This file cannot be previewed" : "Drawing page…"} />
         <Pane title="Compressed" size={output && formatBytes(output.size)} active={view === "after"} doc={after.doc} {...shared}
